@@ -5,7 +5,7 @@ import { volunteerService } from './volunteer.service';
 import { ApiError } from '../common/middleware/error.middleware';
 import { HTTP_STATUS } from '../../constants';
 import { asyncHandler } from '../common/middleware/async.handler';
-import { getFileUrl } from '../uploads/upload.middleware';
+import { deleteUploadedFile, getFileUrl } from '../uploads/upload.middleware';
 import { config } from '../../config';
 
 export class VolunteerController {
@@ -134,15 +134,7 @@ export class VolunteerController {
     const volunteer = await volunteerService.getVolunteerApplicationById(id);
 
     // Delete profile image file if exists
-    if (volunteer.profileImage) {
-      const imagePath = volunteer.profileImage.replace('/api/uploads/', '').replace('/uploads/', '');
-      const filePath = path.resolve(process.cwd(), config.upload.dir, imagePath);
-      if (fs.existsSync(filePath)) {
-        fs.unlink(filePath, (err) => {
-          if (err) console.error('Error deleting profile image file:', err);
-        });
-      }
-    }
+    deleteUploadedFile(volunteer.profileImage);
 
     await volunteerService.deleteVolunteerApplication(id);
 

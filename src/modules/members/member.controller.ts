@@ -1,55 +1,32 @@
 import { Request, Response } from 'express';
 import fs from 'fs';
-import path from 'path';
 import { memberService } from './member.service';
 import { asyncHandler } from '../common/middleware/async.handler';
 import { HTTP_STATUS } from '../../constants';
 import { ApiError } from '../common/middleware/error.middleware';
-import { getFileUrl } from '../uploads/upload.middleware';
+import {
+  deleteUploadedFile,
+  getPrivateDocumentUrl,
+  privateUploadDir,
+  resolveUploadPath,
+} from '../uploads/upload.middleware';
+import { redirectPage, sslCallbackUrls } from '../common/utils/sslcommerz';
 import { config } from '../../config';
 import { GetMemberApplicationsQueryInput } from './member.schema';
 import { logger } from '../common/utils/logger';
-import axios from 'axios';
 const SSLCommerzPayment = require("sslcommerz-lts");
 import mongoose from 'mongoose';
 import { MemberPaymentStatus } from './member.model';
 
 
+const pickTranId = (req: Request): string | undefined => {
+  const value = req.body?.tran_id ?? req.query?.tran_id;
+  return typeof value === 'string' && value.length <= 100 ? value : undefined;
+};
+
+type CallbackOutcome = 'success' | 'fail' | 'cancel';
+
 export class MemberController {
-  private async validatePaymentCallback(
-    valId: string | undefined,
-    tranId: string
-  ): Promise<void> {
-    if (!valId) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Payment validation token is missing');
-    }
-
-    let validationData: { status?: string; tran_id?: string };
-    try {
-      const { data } = await axios.get(config.sslcommerz.endpoints.validate, {
-        params: {
-          val_id: valId,
-          store_id: config.sslcommerz.storeId,
-          store_passwd: config.sslcommerz.storePassword,
-          format: 'json',
-        },
-        timeout: 15000,
-      });
-      validationData = data;
-    } catch {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Unable to validate payment callback');
-    }
-
-    const status = validationData?.status || '';
-    if (!['VALID', 'VALIDATED'].includes(status)) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Payment callback validation failed');
-    }
-
-    if (validationData.tran_id !== tranId) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Transaction mismatch in callback');
-    }
-  }
-
   getMemberApplications = asyncHandler(async (req: Request, res: Response) => {
     const query = req.query as GetMemberApplicationsQueryInput;
     const result = await memberService.getMemberApplications(
@@ -84,195 +61,133 @@ export class MemberController {
   });
 
   initiatePayment = asyncHandler(async (req: Request, res: Response) => {
-    const {  amount, name, mobile, type  } = req.body;
+    const { amount, name, mobile, type } = req.body;
 
     if (!name || !mobile || !amount) {
       throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'name, mobile, and amount are required');
     }
 
-    const baseUrl = process.env.BASE_URL || `http://localhost:5000`;
-    const success_url = `${baseUrl}/api/v1/members/payment/success`;
-    const fail_url = `${baseUrl}/api/v1/members/payment/fail`;
-    const cancel_url = `${baseUrl}/api/v1/members/payment/cancel`;
     const tran_id = new mongoose.Types.ObjectId().toString();
-    // 3️⃣ Payload
+
     const sslData = {
       total_amount: amount,
-      currency: "BDT",
-      tran_id: tran_id,
-      success_url,
-      fail_url,
-      cancel_url,
+      currency: 'BDT',
+      tran_id,
+      ...sslCallbackUrls('members'),
       cus_name: name,
-      cus_email: mobile,
-      cus_add1: "Dhaka",
-      cus_city: "Dhaka",
-      cus_country: "Bangladesh",
+      cus_email: req.body.email || mobile,
+      cus_add1: 'Dhaka',
+      cus_city: 'Dhaka',
+      cus_country: 'Bangladesh',
       cus_phone: mobile,
-      shipping_method: "NO",
+      shipping_method: 'NO',
       product_name: type,
-      product_category: "Donation",
-      product_profile: "non-physical",
+      product_category: 'Membership',
+      product_profile: 'non-physical',
     };
-  
-    // 4️⃣ Initialize SSLCommerz with proper config (boolean isLive)
+
     const sslcz = new SSLCommerzPayment(
       config.sslcommerz.storeId,
       config.sslcommerz.storePassword,
       config.sslcommerz.isLive
     );
-  
+
+    let apiResponse: { status?: string; failedreason?: string; GatewayPageURL?: string };
     try {
-      const apiResponse = await sslcz.init(sslData);
-      
-      // Check for SSLCommerz errors
-      if (apiResponse.status === 'FAILED' || apiResponse.failedreason) {
-        logger.error('SSLCommerz Error', apiResponse);
-        throw new ApiError(
-          HTTP_STATUS.BAD_REQUEST,
-          apiResponse.failedreason || 'Payment gateway initialization failed. Please check your SSLCommerz credentials.'
-        );
-      }
-  
-      if (apiResponse.GatewayPageURL) {
-        const member = await memberService.initiateOnlinePayment({
-          ...req.body,
-          tran_id: tran_id,
-        });
-        return res.status(HTTP_STATUS.OK).json({
-          success: true,
-          data: {
-            url: apiResponse.GatewayPageURL,
-          },
-        });
-      }
-  
-      throw new ApiError(HTTP_STATUS.INTERNAL_ERROR, 'Failed to create payment session');
-    } catch (err: any) {
-      logger.error('SSLCOMMERZ ERROR', err);
-      
-      // If it's already an ApiError, rethrow it
-      if (err instanceof ApiError) {
-        throw err;
-      }
-      
-      // Otherwise, wrap it in a generic error
-      throw new ApiError(
-        HTTP_STATUS.INTERNAL_ERROR,
-        err.message || 'Payment gateway initialization failed'
-      );
+      apiResponse = await sslcz.init(sslData);
+    } catch (err) {
+      logger.error('SSLCommerz init error', err instanceof Error ? err.message : err);
+      throw new ApiError(HTTP_STATUS.INTERNAL_ERROR, 'Payment gateway initialization failed');
     }
 
-   // const result = await memberService.initiateOnlinePayment(req.body);
-    // res.status(HTTP_STATUS.OK).json({
-    //   success: true,
-    //   data: result,
-    //   message: 'Payment session created successfully',
-    // });
+    if (apiResponse?.status === 'FAILED' || apiResponse?.failedreason || !apiResponse?.GatewayPageURL) {
+      logger.error('SSLCommerz init failed', apiResponse?.failedreason);
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Payment gateway initialization failed');
+    }
+
+    await memberService.initiateOnlinePayment({
+      ...req.body,
+      paymentMethod: 'online',
+      tran_id,
+    });
+
+    return res.status(HTTP_STATUS.OK).json({
+      success: true,
+      data: {
+        url: apiResponse.GatewayPageURL,
+      },
+    });
   });
 
-  /** ------------------ PAYMENT SUCCESS CALLBACK ------------------ **/
-  sslSuccess = asyncHandler(async (req: Request, res: Response) => {
-    const { tran_id, val_id } = req.body;
-    
-    if (!tran_id) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Transaction ID is required');
+  /** ------------------ SSLCOMMERZ BROWSER CALLBACKS ------------------ **/
+  private handleCallback = (outcome: CallbackOutcome) =>
+    asyncHandler(async (req: Request, res: Response) => {
+      const tranId = pickTranId(req);
+      const frontend = config.urls.frontend;
+      let target = `${frontend}/payment/member-failed`;
+      let title = outcome === 'cancel' ? 'Payment cancelled' : 'Payment failed';
+
+      if (tranId) {
+        try {
+          if (outcome === 'success') {
+            const valId = typeof req.body?.val_id === 'string' ? req.body.val_id : undefined;
+            const ok = await memberService.confirmOnlinePayment(tranId, valId);
+            if (ok) {
+              const qs = new URLSearchParams({ tran_id: tranId, status: 'VALID', ...(valId ? { val_id: valId } : {}) });
+              target = `${frontend}/payment/member-success?${qs.toString()}`;
+              title = 'Payment successful';
+            } else {
+              title = 'Payment could not be verified';
+            }
+          } else {
+            await memberService.markOnlinePaymentUnsuccessful(tranId, outcome === 'cancel' ? 'cancel' : 'failed');
+          }
+        } catch (err) {
+          logger.error('Member payment callback error', err instanceof Error ? err.message : err);
+        }
+      }
+
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(HTTP_STATUS.OK).send(redirectPage(target, title));
+    });
+
+  sslSuccess = this.handleCallback('success');
+  sslFail = this.handleCallback('fail');
+  sslCancel = this.handleCallback('cancel');
+
+  /**
+   * SSLCommerz IPN (server-to-server)
+   */
+  sslIpn = asyncHandler(async (req: Request, res: Response) => {
+    const tranId = pickTranId(req);
+    const status = String(req.body?.status || '').toUpperCase();
+    if (!tranId) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ success: false });
     }
-
-    await this.validatePaymentCallback(val_id, tran_id);
-
-    // Update donation status by tran_id
-    await memberService.updateMember(tran_id, {paymentStatus: "completed"} );
-
-    // Get frontend URL from env or use default
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    // Include tran_id as query parameter for frontend
-    const encodedTranId = encodeURIComponent(tran_id);
-    const redirectUrl = `${frontendUrl}/payment/success?tran_id=${encodedTranId}`;
-
-    // Return HTML page that redirects to frontend (SSLCommerz sends POST, so redirect() won't work)
-    return res.setHeader('Content-Type', 'text/html').send(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Payment Success</title>
-          <meta http-equiv="refresh" content="0;url=${redirectUrl}">
-          <script>window.location.href = "${redirectUrl}";</script>
-        </head>
-        <body>
-          <p>Payment successful! Redirecting...</p>
-          <p>If you are not redirected, <a href="${redirectUrl}">click here</a>.</p>
-        </body>
-      </html>
-    `);
+    if (status === 'VALID' || status === 'VALIDATED') {
+      const ok = await memberService.confirmOnlinePayment(tranId, req.body?.val_id);
+      return res.status(HTTP_STATUS.OK).json({ success: ok });
+    }
+    if (status === 'FAILED' || status === 'EXPIRED') {
+      await memberService.markOnlinePaymentUnsuccessful(tranId, 'failed');
+    } else if (status === 'CANCELLED') {
+      await memberService.markOnlinePaymentUnsuccessful(tranId, 'cancel');
+    }
+    return res.status(HTTP_STATUS.OK).json({ success: true });
   });
 
-  /** ------------------ PAYMENT FAIL CALLBACK ------------------ **/
-  sslFail = asyncHandler(async (req: Request, res: Response) => {
-    const { tran_id, val_id } = req.body;
-
-    if (!tran_id) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Transaction ID is required');
+  /**
+   * Serve a private payment document (admin only)
+   */
+  getPaymentDocument = asyncHandler(async (req: Request, res: Response) => {
+    const filePath = resolveUploadPath(req.params.filename, privateUploadDir);
+    if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Document not found');
     }
-
-    await this.validatePaymentCallback(val_id, tran_id);
-
-    // Update donation status
-    await memberService.updateMember(tran_id, { paymentStatus: "failed" });
-
-    // Get frontend URL from env or use default
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    const redirectUrl = `${frontendUrl}/payment/fail`;
-
-    // Return HTML page that redirects to frontend
-    return res.setHeader('Content-Type', 'text/html').send(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Payment Failed</title>
-          <meta http-equiv="refresh" content="0;url=${redirectUrl}">
-          <script>window.location.href = "${redirectUrl}";</script>
-        </head>
-        <body>
-          <p>Payment failed! Redirecting...</p>
-          <p>If you are not redirected, <a href="${redirectUrl}">click here</a>.</p>
-        </body>
-      </html>
-    `);
-  });
-
-  /** ------------------ PAYMENT CANCEL CALLBACK ------------------ **/
-  sslCancel = asyncHandler(async (req: Request, res: Response) => {
-    const { tran_id, val_id } = req.body;
-
-    if (!tran_id) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Transaction ID is required');
-    }
-
-    await this.validatePaymentCallback(val_id, tran_id);
-
-    // Update donation status
-    await memberService.updateMember(tran_id, { paymentStatus: "cancel" });
-
-    // Get frontend URL from env or use default
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    const redirectUrl = `${frontendUrl}/payment/unsuccessfull`;
-
-    // Return HTML page that redirects to frontend
-    return res.setHeader('Content-Type', 'text/html').send(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Payment Cancelled</title>
-          <meta http-equiv="refresh" content="0;url=${redirectUrl}">
-          <script>window.location.href = "${redirectUrl}";</script>
-        </head>
-        <body>
-          <p>Payment cancelled! Redirecting...</p>
-          <p>If you are not redirected, <a href="${redirectUrl}">click here</a>.</p>
-        </body>
-      </html>
-    `);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    return res.sendFile(filePath);
   });
 
   completePayment = asyncHandler(async (req: Request, res: Response) => {
@@ -297,7 +212,7 @@ export class MemberController {
       throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Payment document is required');
     }
 
-    const paymentDocumentUrl = getFileUrl(paymentDocument.filename);
+    const paymentDocumentUrl = getPrivateDocumentUrl(paymentDocument.filename);
 
     const application = await memberService.submitBankApplication(req.body, paymentDocumentUrl);
 
@@ -345,18 +260,8 @@ export class MemberController {
     const application = await memberService.deleteMemberApplication(id);
 
     if (application.paymentDocumentUrl) {
-      const relativePath = application.paymentDocumentUrl
-        .replace('/api/uploads/', '')
-        .replace('/uploads/', '')
-        .replace(/^\/+/, '');
-      const filePath = path.resolve(process.cwd(), config.upload.dir, relativePath);
-      if (fs.existsSync(filePath)) {
-        fs.unlink(filePath, (err) => {
-          if (err) {
-            logger.error('Error deleting payment document:', err);
-          }
-        });
-      }
+      const isPrivate = application.paymentDocumentUrl.includes('/members/documents/');
+      deleteUploadedFile(application.paymentDocumentUrl, isPrivate ? privateUploadDir : undefined);
     }
 
     res.status(HTTP_STATUS.OK).json({

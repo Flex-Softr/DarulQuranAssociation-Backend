@@ -5,17 +5,19 @@ import { roleMiddleware } from '../common/middleware/role.middleware';
 import { validate } from '../common/middleware/validate.middleware';
 import { createDonationSchema } from './donation.schema';
 import { ROLES } from '../../constants';
+import { publicFormLimiter } from '../common/middleware/rate-limit.middleware';
 
 const router = Router();
 
 // Create donation (public endpoint, no authentication required)
-router.post('/', validate(createDonationSchema), donationController.createDonation);
+router.post('/', publicFormLimiter, validate(createDonationSchema), donationController.createDonation);
 
 // NEW SSLCOMMERZ CALLBACK ROUTES
 // CORS is handled globally in app.ts with special handling for payment callbacks
 router.post("/payment/success", donationController.sslSuccess);
 router.post("/payment/fail", donationController.sslFail);
 router.post("/payment/cancel", donationController.sslCancel);
+router.post("/payment/ipn", donationController.sslIpn);
 // All admin routes require authentication
 router.use(authMiddleware);
 

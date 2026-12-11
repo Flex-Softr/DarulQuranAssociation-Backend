@@ -5,7 +5,7 @@ import { heroImageService } from './hero-image.service';
 import { ApiError } from '../common/middleware/error.middleware';
 import { HTTP_STATUS } from '../../constants';
 import { asyncHandler } from '../common/middleware/async.handler';
-import { getFileUrl } from '../uploads/upload.middleware';
+import { deleteUploadedFile, getFileUrl } from '../uploads/upload.middleware';
 import { config } from '../../config';
 
 export class HeroImageController {
@@ -121,18 +121,7 @@ export class HeroImageController {
 
     if (file) {
       // Delete old image file
-      if (existingHeroImage.image) {
-        // Handle both /api/uploads/ and /uploads/ paths
-        const oldImagePath = existingHeroImage.image
-          .replace('/api/uploads/', '')
-          .replace('/uploads/', '');
-        const filePath = path.resolve(process.cwd(), config.upload.dir, oldImagePath);
-        if (fs.existsSync(filePath)) {
-          fs.unlink(filePath, (err) => {
-            if (err) console.error('Error deleting old image:', err);
-          });
-        }
-      }
+      deleteUploadedFile(existingHeroImage.image);
       updates.image = getFileUrl(file.filename);
     }
 
@@ -170,15 +159,7 @@ export class HeroImageController {
     const heroImage = await heroImageService.getHeroImageById(id);
 
     // Delete the image file
-    if (heroImage.image) {
-      const imagePath = heroImage.image.replace('/api/uploads/', '').replace('/uploads/', '');
-      const filePath = path.resolve(process.cwd(), config.upload.dir, imagePath);
-      if (fs.existsSync(filePath)) {
-        fs.unlink(filePath, (err) => {
-          if (err) console.error('Error deleting image file:', err);
-        });
-      }
-    }
+    deleteUploadedFile(heroImage.image);
 
     await heroImageService.deleteHeroImage(id);
 

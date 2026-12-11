@@ -126,10 +126,6 @@ export const completeMemberPaymentSchema = z
       ...rest,
       valId: valId || val_id,
     };
-  })
-  .refine((data) => Boolean(data.valId), {
-    message: 'valId is required',
-    path: ['valId'],
   });
 
 export const submitMemberApplicationSchema = enhanceMemberFormSchema(

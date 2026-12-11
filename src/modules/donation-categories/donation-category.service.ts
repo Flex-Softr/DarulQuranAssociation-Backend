@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { FilterQuery } from 'mongoose';
 import { DonationCategory, IDonationCategory } from './donation-category.model';
 import { ApiError } from '../common/middleware/error.middleware';
@@ -91,7 +92,10 @@ export class DonationCategoryService {
    * Get donation category by slug
    */
   async getDonationCategoryBySlug(slug: string): Promise<IDonationCategory> {
-    const donationCategory = await DonationCategory.findOne({ slug });
+    // The '/:slug' route shadows '/:id', so also accept an ObjectId here
+    const donationCategory =
+      (await DonationCategory.findOne({ slug })) ||
+      (mongoose.Types.ObjectId.isValid(slug) ? await DonationCategory.findById(slug) : null);
     if (!donationCategory) {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Donation category not found');
     }

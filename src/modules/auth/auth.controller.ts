@@ -5,10 +5,50 @@ import { HTTP_STATUS } from '../../constants';
 import { asyncHandler } from '../common/middleware/async.handler';
 import { config } from '../../config';
 import { userService } from '../users/user.service';
-import jwt from 'jsonwebtoken';
 import { sendEmail } from '../common/utils/email';
-import { hashPassword } from '../common/utils/hash';
+import { hashPassword, hashToken, generateRandomToken } from '../common/utils/hash';
 import { User } from '../users/user.model';
+import { CookieOptions } from 'express';
+
+const REFRESH_COOKIE_PATH = '/api/v1/auth';
+const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+
+/**
+ * Refresh-token cookie options.
+ * In production the frontend and API may live on different sites (after the domain rename),
+ * so SameSite=None + Secure is used. CORS only allows credentials for allow-listed origins.
+ */
+const refreshCookieOptions = (): CookieOptions => ({
+  httpOnly: true,
+  secure: config.nodeEnv === 'production',
+  sameSite: config.nodeEnv === 'production' ? 'none' : 'lax',
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+  path: REFRESH_COOKIE_PATH,
+});
+
+const normalizeOrigin = (value: string) => value.trim().replace(/\/+$/, '');
+
+/**
+ * Pick the frontend base URL for e-mail links.
+ * A client-supplied callbackUrl is only honoured when its origin is allow-listed;
+ * otherwise FRONTEND_URL is used. This prevents password-reset link poisoning.
+ */
+const resolveFrontendBase = (callbackUrl?: string): string => {
+  if (callbackUrl) {
+    try {
+      const origin = new URL(callbackUrl).origin;
+      const allowed = [config.urls.frontend, ...config.cors.origin]
+        .filter((o) => o && o !== '*')
+        .map(normalizeOrigin);
+      if (allowed.includes(normalizeOrigin(origin))) {
+        return normalizeOrigin(origin);
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return config.urls.frontend;
+};
 
 export class AuthController {
   /**
@@ -16,16 +56,13 @@ export class AuthController {
    * POST /api/auth/register
    */
   register = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    if (!config.auth.allowPublicRegistration) {
+      throw new ApiError(HTTP_STATUS.FORBIDDEN, 'Public registration is disabled');
+    }
     const result = await authService.register(req.body);
 
     // Set refresh token as httpOnly cookie
-    res.cookie('refreshToken', result.refreshToken, {
-      httpOnly: true,
-      secure: config.nodeEnv === 'production', // HTTPS only in production
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in milliseconds
-      path: '/api/auth/refresh', // Only sent to refresh endpoint
-    });
+    res.cookie('refreshToken', result.refreshToken, refreshCookieOptions());
 
     res.status(HTTP_STATUS.CREATED).json({
       success: true,
@@ -44,13 +81,7 @@ export class AuthController {
     const result = await authService.login(req.body);
 
     // Set refresh token as httpOnly cookie
-    res.cookie('refreshToken', result.refreshToken, {
-      httpOnly: true,
-      secure: config.nodeEnv === 'production', // HTTPS only in production
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in milliseconds
-      path: '/api/auth/refresh', // Only sent to refresh endpoint
-    });
+    res.cookie('refreshToken', result.refreshToken, refreshCookieOptions());
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -68,8 +99,7 @@ export class AuthController {
    */
   refresh = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     // Try to get refresh token from cookie first, then from Authorization header (for SPA)
-    const refreshToken =
-      req.cookies?.refreshToken || req.headers.authorization?.replace('Bearer ', '');
+    const refreshToken = req.cookies?.refreshToken || (req.body && req.body.refreshToken);
 
     if (!refreshToken) {
       throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Refresh token required');
@@ -78,13 +108,7 @@ export class AuthController {
     const result = await authService.refresh(refreshToken);
 
     // Set new refresh token as httpOnly cookie
-    res.cookie('refreshToken', result.refreshToken, {
-      httpOnly: true,
-      secure: config.nodeEnv === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: '/api/auth/refresh',
-    });
+    res.cookie('refreshToken', result.refreshToken, refreshCookieOptions());
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -106,9 +130,9 @@ export class AuthController {
     await authService.logout(req.user.id);
 
     // Clear refresh token cookie
-    res.clearCookie('refreshToken', {
-      path: '/api/auth/refresh',
-    });
+    res.clearCookie('refreshToken', { ...refreshCookieOptions(), maxAge: undefined });
+    // Also clear the cookie set by older versions under the legacy path
+    res.clearCookie('refreshToken', { path: '/api/auth/refresh' });
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -131,6 +155,7 @@ export class AuthController {
     };
 
     await userService.changePassword(req.user.id, currentPassword, newPassword);
+    await userService.clearRefreshTokenHash(req.user.id);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -149,14 +174,18 @@ export class AuthController {
       const user = await userService.findByIdentifier(email);
 
       if (user?.email) {
-        // Create a short-lived reset token signed with access secret
-        const token = jwt.sign(
-          { sub: user.id, kind: 'reset' },
-          config.jwt.accessSecret,
-          { expiresIn: '15m' }
+        // Random single-use token; only its hash is stored
+        const token = generateRandomToken(32);
+        await User.updateOne(
+          { _id: user.id },
+          {
+            resetPasswordTokenHash: await hashToken(token),
+            resetPasswordExpires: new Date(Date.now() + RESET_TOKEN_TTL_MS),
+          }
         );
 
-        const resetUrl = `${callbackUrl}/reset-password?token=${encodeURIComponent(token)}`;
+        // Reset page lives at /reset-password/reset-password on the frontend
+        const resetUrl = `${resolveFrontendBase(callbackUrl)}/reset-password/reset-password?token=${encodeURIComponent(token)}`;
 
         // Send email (logs to console if SMTP not configured)
         const html = `
@@ -255,27 +284,25 @@ This is an automated email. Please do not reply to this message.
   resetPassword = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const { token, newPassword } = req.body as { token: string; newPassword: string };
 
-    try {
-      const payload = jwt.verify(token, config.jwt.accessSecret) as any;
-      if (!payload || payload.kind !== 'reset' || !payload.sub) {
-        throw new Error('Invalid token');
-      }
+    const user = await User.findOne({
+      resetPasswordTokenHash: await hashToken(token),
+      resetPasswordExpires: { $gt: new Date() },
+    }).select('+passwordHash +resetPasswordTokenHash +resetPasswordExpires +refreshTokenHash');
 
-      const user = await User.findById(payload.sub).select('+passwordHash');
-      if (!user) {
-        throw new ApiError(HTTP_STATUS.NOT_FOUND, 'User not found');
-      }
-
-      user.passwordHash = await hashPassword(newPassword);
-      await user.save();
-
-      res.status(HTTP_STATUS.OK).json({
-        success: true,
-        message: 'Password reset successful',
-      });
-    } catch {
+    if (!user) {
       throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Invalid or expired token');
     }
+
+    user.passwordHash = await hashPassword(newPassword);
+    user.resetPasswordTokenHash = undefined;
+    user.resetPasswordExpires = undefined;
+    user.refreshTokenHash = undefined; // sign out other sessions
+    await user.save();
+
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      message: 'Password reset successful',
+    });
   });
 }
 

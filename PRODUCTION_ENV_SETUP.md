@@ -6,7 +6,7 @@ You already have a MongoDB Atlas connection string. Here's how to use it correct
 
 ### Current Connection String
 ```
-mongodb+srv://flexsoftr_db_user:rvkp8faZvFLRRGG3@cluster0.udnt2wx.mongodb.net/?appName=Cluster0
+mongodb+srv://<username>:<password>@<cluster>.mongodb.net/darunquran?retryWrites=true&w=majority
 ```
 
 ### Corrected Format for Production
@@ -19,7 +19,7 @@ mongodb+srv://flexsoftr_db_user:rvkp8faZvFLRRGG3@cluster0.udnt2wx.mongodb.net/?a
 ### Correct .env Format
 
 ```env
-MONGO_URI=mongodb+srv://flexsoftr_db_user:rvkp8faZvFLRRGG3@cluster0.udnt2wx.mongodb.net/darunquran?retryWrites=true&w=majority
+MONGO_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/darunquran?retryWrites=true&w=majority
 ```
 
 **Key changes:**
@@ -39,7 +39,7 @@ BASE_URL=https://api.darulquranfoundation.org
 FRONTEND_URL=http://darulquranfoundation.org
 
 # Database - MongoDB Atlas
-MONGO_URI=mongodb+srv://flexsoftr_db_user:rvkp8faZvFLRRGG3@cluster0.udnt2wx.mongodb.net/darunquran?retryWrites=true&w=majority
+MONGO_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/darunquran?retryWrites=true&w=majority
 
 # JWT Secrets (IMPORTANT: Generate strong random 32+ character strings)
 # Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -95,7 +95,7 @@ Before deploying, make sure:
    - Add your VPS IP address
    - Or temporarily allow `0.0.0.0/0` (less secure, for testing)
 
-2. **Database User**: The user `flexsoftr_db_user` has proper permissions
+2. **Database User**: The user `<db user>` has proper permissions
    - Should have read/write access to the `darunquran` database
 
 3. **Database Name**: The database `darunquran` exists in your cluster
@@ -113,14 +113,14 @@ You can test the MongoDB connection from your VPS:
 sudo yum install -y mongodb-org-shell
 
 # Test connection
-mongosh "mongodb+srv://flexsoftr_db_user:rvkp8faZvFLRRGG3@cluster0.udnt2wx.mongodb.net/darunquran?retryWrites=true&w=majority"
+mongosh "mongodb+srv://<username>:<password>@<cluster>.mongodb.net/darunquran?retryWrites=true&w=majority"
 ```
 
 Or test from your Node.js application:
 
 ```bash
 cd /var/www/darunquran-backend
-node -e "require('mongoose').connect('mongodb+srv://flexsoftr_db_user:rvkp8faZvFLRRGG3@cluster0.udnt2wx.mongodb.net/darunquran?retryWrites=true&w=majority').then(() => console.log('Connected!')).catch(e => console.error(e))"
+node -e "require('mongoose').connect('mongodb+srv://<username>:<password>@<cluster>.mongodb.net/darunquran?retryWrites=true&w=majority').then(() => console.log('Connected!')).catch(e => console.error(e))"
 ```
 
 ## Common Issues

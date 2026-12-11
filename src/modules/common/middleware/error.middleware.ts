@@ -30,21 +30,27 @@ export const errorMiddleware = (
   res: Response,
   next: NextFunction
 ): void => {
-  // Log error for debugging
-  logger.error('Error occurred:', {
-    message: err.message,
-    stack: err.stack,
-    path: req.path,
-    method: req.method,
-  });
+  // Log error for debugging (expected 4xx ApiErrors without stack to keep logs readable)
+  const isClientError = err instanceof ApiError && err.statusCode < 500;
+  if (isClientError) {
+    logger.warn(`${req.method} ${req.path} -> ${(err as ApiError).statusCode} ${err.message}`);
+  } else {
+    logger.error('Error occurred:', {
+      message: err.message,
+      stack: err.stack,
+      path: req.path,
+      method: req.method,
+    });
+  }
 
   // Handle known error types
   if (err instanceof ApiError) {
     // Log validation details for debugging
-    if (err.details && Array.isArray(err.details)) {
+    if (err.details && Array.isArray(err.details) && config.nodeEnv === 'development') {
+      // Never log the request body: it can contain passwords, tokens and personal data
       logger.error('Validation errors:', {
         details: err.details,
-        body: req.body,
+        path: req.path,
       });
     }
     

@@ -2,7 +2,7 @@ import { userService } from '../users/user.service';
 import { comparePassword, hashToken } from '../common/utils/hash';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../common/utils/jwt';
 import { ApiError } from '../common/middleware/error.middleware';
-import { HTTP_STATUS } from '../../constants';
+import { HTTP_STATUS, ROLES } from '../../constants';
 import type { RegisterInput, LoginInput } from './auth.schema';
 
 export class AuthService {
@@ -23,7 +23,7 @@ export class AuthService {
     accessToken: string;
     refreshToken: string;
   }> {
-    const { fullName, email, phone, password, role } = input;
+    const { fullName, email, phone, password } = input;
 
     // Create user
     const user = await userService.createUser({
@@ -31,7 +31,7 @@ export class AuthService {
       email,
       phone,
       password,
-      role,
+      role: ROLES.DONORS, // never trust a client-supplied role
     });
 
     const identifier = user.email || user.phone || '';

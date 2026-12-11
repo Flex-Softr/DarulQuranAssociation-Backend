@@ -2,6 +2,15 @@ import { config } from '../../../config';
 import { logger } from './logger';
 import nodemailer from 'nodemailer';
 
+/** Escape user-provided values before putting them into e-mail HTML */
+const escapeHtml = (value: string): string =>
+  String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 /**
  * Email service utility
  * Uses nodemailer with SMTP configuration
@@ -116,12 +125,12 @@ export const sendPasswordEmail = async (
           <h1>Welcome to DarulQuran</h1>
         </div>
         <div class="content">
-          <p>Dear ${fullName || 'User'},</p>
+          <p>Dear ${escapeHtml(fullName || 'User')},</p>
           <p>Thank you for your donation! An account has been created for you.</p>
           <p>Your login credentials are:</p>
           <div class="password-box">
-            Email: ${email}<br>
-            Password: ${password}
+            Email: ${escapeHtml(email)}<br>
+            Password: ${escapeHtml(password)}
           </div>
           <p><strong>Please change your password after logging in for security.</strong></p>
           <p>You can now log in to your account to track your donations and manage your profile.</p>
@@ -277,7 +286,7 @@ export const sendMemberApplicationStatusEmail = async (
           <h1>DarulQuran</h1>
         </div>
         <div class="content">
-          <p>Dear ${applicantName},</p>
+          <p>Dear ${escapeHtml(applicantName)},</p>
           <p>${statusMessage}</p>
           <div class="status-box">
             <div class="status-label">Status: ${statusLabel}</div>
@@ -288,7 +297,7 @@ export const sendMemberApplicationStatusEmail = async (
             <h3 style="margin-top: 0;">Application Details:</h3>
             ${applicationDetails.type ? `<p><strong>Member Type:</strong> ${applicationDetails.type === 'lifetime' ? 'Lifetime Member' : 'Donor'}</p>` : ''}
             ${applicationDetails.amount ? `<p><strong>Amount:</strong> ৳${applicationDetails.amount.toLocaleString()}</p>` : ''}
-            ${applicationDetails.transactionId ? `<p><strong>Transaction ID:</strong> ${applicationDetails.transactionId}</p>` : ''}
+            ${applicationDetails.transactionId ? `<p><strong>Transaction ID:</strong> ${escapeHtml(String(applicationDetails.transactionId))}</p>` : ''}
           </div>
           ` : ''}
           <p>If you have any questions or need assistance, please don't hesitate to contact our support team.</p>

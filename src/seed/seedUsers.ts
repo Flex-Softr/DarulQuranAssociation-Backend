@@ -44,7 +44,7 @@ export const seedUsers = async (): Promise<void> => {
         });
         const identifier = seedConfig.admin.email || seedConfig.admin.phone || 'N/A';
         logger.info(`✅ Created admin user: ${identifier}`);
-        logger.info(`   Default password: ${seedConfig.admin.password}`);
+        logger.info("   Password: (value of SEED_ADMIN_PASSWORD)");
         logger.warn('⚠️  IMPORTANT: Change the default admin password in production!');
       } else {
         const identifier = seedConfig.admin.email || seedConfig.admin.phone || 'N/A';
@@ -94,7 +94,7 @@ export const seedUsers = async (): Promise<void> => {
           });
           const identifier = userData.email || userData.phone || 'N/A';
           logger.info(`✅ Created sample user: ${identifier} (${role})`);
-          logger.info(`   Default password: ${userData.password}`);
+          logger.info("   Password: (from seed config)");
         } else {
           const identifier = userData.email || userData.phone || 'N/A';
           logger.info(`ℹ️  User already exists: ${identifier}`);

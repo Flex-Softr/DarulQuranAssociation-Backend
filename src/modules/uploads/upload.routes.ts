@@ -2,7 +2,9 @@ import { Router } from 'express';
 import path from 'path';
 import fs from 'fs';
 import { authMiddleware } from '../common/middleware/auth.middleware';
-import { uploadSingle, getFileUrl } from './upload.middleware';
+import { roleMiddleware } from '../common/middleware/role.middleware';
+import { ROLES } from '../../constants';
+import { uploadSingle, getFileUrl, resolveUploadPath } from './upload.middleware';
 import { asyncHandler } from '../common/middleware/async.handler';
 import { userService } from '../users/user.service';
 import { HTTP_STATUS } from '../../constants';
@@ -20,6 +22,7 @@ const router = Router();
 router.post(
   '/avatar',
   authMiddleware,
+  roleMiddleware(ROLES.ADMIN, ROLES.EDITOR),
   uploadSingle('avatar'),
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.file) {
@@ -63,6 +66,7 @@ router.post(
 router.post(
   '/image',
   authMiddleware,
+  roleMiddleware(ROLES.ADMIN, ROLES.EDITOR),
   uploadSingle('image'),
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.file) {
@@ -90,11 +94,10 @@ router.post(
  * Serves files from uploads directory
  */
 router.get('/:filename', (req: Request, res: Response) => {
-  const filename = req.params.filename;
-  const filePath = path.resolve(process.cwd(), config.upload.dir, filename);
+  const filePath = resolveUploadPath(req.params.filename);
 
-  // Security: Prevent directory traversal
-  if (!filePath.startsWith(path.resolve(process.cwd(), config.upload.dir))) {
+  // Security: Prevent directory traversal and access to the private folder
+  if (!filePath) {
     return res.status(HTTP_STATUS.FORBIDDEN).json({
       status: 'error',
       message: 'Invalid file path',
@@ -102,14 +105,16 @@ router.get('/:filename', (req: Request, res: Response) => {
   }
 
   // Check if file exists
-  if (!fs.existsSync(filePath)) {
+  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     return res.status(HTTP_STATUS.NOT_FOUND).json({
       status: 'error',
       message: 'File not found',
     });
   }
 
-  // Send file
+  // Serve as a plain download-safe file: no sniffing, no scripts
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
   res.sendFile(filePath);
 });
 

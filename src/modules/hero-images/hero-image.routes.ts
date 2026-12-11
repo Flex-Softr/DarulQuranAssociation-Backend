@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { heroImageController } from './hero-image.controller';
 import { authMiddleware } from '../common/middleware/auth.middleware';
+import { roleMiddleware } from '../common/middleware/role.middleware';
+import { ROLES } from '../../constants';
+
+// Content management is limited to admins and editors
+const staffOnly = [authMiddleware, roleMiddleware(ROLES.ADMIN, ROLES.EDITOR)];
 import { validate } from '../common/middleware/validate.middleware';
 import { createHeroImageSchema, updateHeroImageSchema } from './hero-image.schema';
 import { upload } from '../uploads/upload.middleware';
@@ -8,9 +13,9 @@ import { upload } from '../uploads/upload.middleware';
 const router = Router();
 
 // Get all hero images (admin)
-router.get('/admin', authMiddleware, heroImageController.getAllHeroImages);
+router.get('/admin', ...staffOnly, heroImageController.getAllHeroImages);
 // Get single hero image by ID (admin)
-router.get('/admin/:id', authMiddleware, heroImageController.getHeroImageById);
+router.get('/admin/:id', ...staffOnly, heroImageController.getHeroImageById);
 
 // Get all hero images (public, but can filter by isActive)
 router.get('/', heroImageController.getAllHeroImages);
@@ -19,7 +24,7 @@ router.get('/', heroImageController.getAllHeroImages);
 router.get('/:id', heroImageController.getHeroImageById);
 
 // All mutation routes require authentication
-router.use(authMiddleware);
+router.use(...staffOnly);
 
 // Create new hero image
 router.post(

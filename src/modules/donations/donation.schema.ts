@@ -11,7 +11,7 @@ const phoneRegex = /^[0-9]\d{7,14}$/;
 export const createDonationSchema = z.object({
   // purpose: z.enum(
   //   Object.values(DONATION_PURPOSES) as [string, ...string[]],
-  purpose: z.string().optional(),
+  purpose: z.string().max(200).optional(),
     // {
     //   errorMap: () => ({ 
     //     message: `Invalid donation purpose. Must be one of: ${Object.values(DONATION_PURPOSES).join(', ')}` 
@@ -30,14 +30,17 @@ export const createDonationSchema = z.object({
   amount: z
     .number()
     .positive('Amount must be greater than 0')
-    .min(0.01, 'Amount must be at least 0.01'),
+    .min(10, 'Amount must be at least 10')
+    .max(10000000, 'Amount is too large'),
   name: z
     .string()
     .trim()
+    .max(150)
     .optional(),
   behalf: z
     .string()
     .trim()
+    .max(150)
     .optional(),
   purposeLabel: z
     .string()

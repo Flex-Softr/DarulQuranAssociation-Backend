@@ -1,26 +1,24 @@
 import { config } from '../../../config';
 
-type LogLevel = 'info' | 'warn' | 'error' | 'debug';
-
 /**
- * Simple logger utility
- * In production, consider using Winston or Pino for structured logging
- * and proper log rotation/aggregation
+ * Simple console logger (picked up by the container/PM2 logs).
+ * Never pass passwords, tokens or full request bodies to it.
  */
+const ts = () => new Date().toISOString();
+
 export const logger = {
   info: (message: string, ...args: unknown[]): void => {
-  //  console.log(`[INFO] ${message}`, ...args);
+    console.log(`${ts()} [INFO] ${message}`, ...args);
   },
   warn: (message: string, ...args: unknown[]): void => {
-  //  console.warn(`[WARN] ${message}`, ...args);
+    console.warn(`${ts()} [WARN] ${message}`, ...args);
   },
   error: (message: string, ...args: unknown[]): void => {
-   // console.error(`[ERROR] ${message}`, ...args);
+    console.error(`${ts()} [ERROR] ${message}`, ...args);
   },
   debug: (message: string, ...args: unknown[]): void => {
     if (config.nodeEnv === 'development') {
-     // console.debug(`[DEBUG] ${message}`, ...args);
+      console.debug(`${ts()} [DEBUG] ${message}`, ...args);
     }
   },
 };
-

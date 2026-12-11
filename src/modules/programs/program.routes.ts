@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { programController } from './program.controller';
 import { authMiddleware } from '../common/middleware/auth.middleware';
+import { roleMiddleware } from '../common/middleware/role.middleware';
+import { ROLES } from '../../constants';
+
+// Content management is limited to admins and editors
+const staffOnly = [authMiddleware, roleMiddleware(ROLES.ADMIN, ROLES.EDITOR)];
 import { validate } from '../common/middleware/validate.middleware';
 import { createProgramSchema, updateProgramSchema } from './program.schema';
 import { upload } from '../uploads/upload.middleware';
@@ -8,11 +13,11 @@ import { upload } from '../uploads/upload.middleware';
 const router = Router();
 
 // Get all programs (admin)
-router.get('/admin', authMiddleware, programController.getAllPrograms);
+router.get('/admin', ...staffOnly, programController.getAllPrograms);
 // Get program by slug (admin)
-router.get('/admin/slug/:slug', authMiddleware, programController.getProgramBySlug);
+router.get('/admin/slug/:slug', ...staffOnly, programController.getProgramBySlug);
 // Get single program by ID (admin)
-router.get('/admin/:id', authMiddleware, programController.getProgramById);
+router.get('/admin/:id', ...staffOnly, programController.getProgramById);
 
 // Get all programs (public)
 router.get('/', programController.getAllPrograms);
@@ -24,7 +29,7 @@ router.get('/slug/:slug', programController.getProgramBySlug);
 router.get('/:id', programController.getProgramById);
 
 // All mutation routes require authentication
-router.use(authMiddleware);
+router.use(...staffOnly);
 
 // Create new program - handle thumbnail (single) and media (multiple) file uploads
 router.post(

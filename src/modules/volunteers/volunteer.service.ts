@@ -1,3 +1,4 @@
+import { escapeRegex } from '../common/utils/regex';
 import { FilterQuery } from 'mongoose';
 import { VolunteerApplication, IVolunteerApplication } from './volunteer.model';
 import { ApiError } from '../common/middleware/error.middleware';
@@ -98,9 +99,9 @@ export class VolunteerService {
     // Search filter
     if (filters?.searchTerm) {
       query.$or = [
-        { name: { $regex: filters.searchTerm, $options: 'i' } },
-        { email: { $regex: filters.searchTerm, $options: 'i' } },
-        { mobileNumber: { $regex: filters.searchTerm, $options: 'i' } },
+        { name: { $regex: escapeRegex(filters.searchTerm), $options: 'i' } },
+        { email: { $regex: escapeRegex(filters.searchTerm), $options: 'i' } },
+        { mobileNumber: { $regex: escapeRegex(filters.searchTerm), $options: 'i' } },
       ];
     }
 

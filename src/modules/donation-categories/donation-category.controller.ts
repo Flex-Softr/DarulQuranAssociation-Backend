@@ -5,7 +5,7 @@ import { donationCategoryService } from './donation-category.service';
 import { ApiError } from '../common/middleware/error.middleware';
 import { HTTP_STATUS } from '../../constants';
 import { asyncHandler } from '../common/middleware/async.handler';
-import { getFileUrl } from '../uploads/upload.middleware';
+import { deleteUploadedFile, getFileUrl } from '../uploads/upload.middleware';
 import { config } from '../../config';
 
 export class DonationCategoryController {
@@ -291,15 +291,7 @@ export class DonationCategoryController {
     const category = await donationCategoryService.getDonationCategoryById(id);
 
     // Delete thumbnail file if it exists
-    if (category.thumbnail) {
-      const thumbnailPath = category.thumbnail.replace('/api/uploads/', '').replace('/uploads/', '');
-      const filePath = path.resolve(process.cwd(), config.upload.dir, thumbnailPath);
-      if (fs.existsSync(filePath)) {
-        fs.unlink(filePath, (err) => {
-          if (err) console.error('Error deleting thumbnail file:', err);
-        });
-      }
-    }
+    deleteUploadedFile(category.thumbnail);
 
     await donationCategoryService.deleteDonationCategory(id);
 

@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { volunteerController } from './volunteer.controller';
 import { authMiddleware } from '../common/middleware/auth.middleware';
+import { roleMiddleware } from '../common/middleware/role.middleware';
+import { ROLES } from '../../constants';
+import { publicFormLimiter } from '../common/middleware/rate-limit.middleware';
 import { validate } from '../common/middleware/validate.middleware';
 import {
   createVolunteerSchema,
@@ -14,13 +17,15 @@ const router = Router();
 // Create volunteer application (public - no auth required)
 router.post(
   '/',
+  publicFormLimiter,
   uploadVolunteerProfileImage.single('profileImage'),
   validate(createVolunteerSchema),
   volunteerController.createVolunteerApplication
 );
 
 // All routes below require authentication
-router.use(authMiddleware);
+// Volunteer applications contain personal data: admins only
+router.use(authMiddleware, roleMiddleware(ROLES.ADMIN));
 
 // Get all volunteer applications with pagination and filters
 router.get(

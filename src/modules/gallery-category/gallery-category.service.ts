@@ -1,3 +1,4 @@
+import { escapeRegex } from '../common/utils/regex';
 import { FilterQuery } from 'mongoose';
 import { GalleryCategory, IGalleryCategory } from './gallery-category.model';
 import { GalleryItem } from '../gallery/gallery.model';
@@ -24,7 +25,7 @@ export class GalleryCategoryService {
 
     const query: FilterQuery<IGalleryCategory> = {};
     if (searchTerm) {
-      query.title = { $regex: searchTerm, $options: 'i' };
+      query.title = { $regex: escapeRegex(searchTerm), $options: 'i' };
     }
 
     const [categories, totalItems] = await Promise.all([

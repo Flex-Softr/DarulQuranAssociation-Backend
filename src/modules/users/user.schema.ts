@@ -7,6 +7,14 @@ import { ROLES } from '../../constants';
 
 const phoneRegex = /^[0-9]\d{7,14}$/;
 
+export const strongPasswordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128, 'Password must not exceed 128 characters')
+  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+  .regex(/[0-9]/, 'Password must contain at least one number');
+
 export const registerSchema = z
   .object({
     fullName: z
@@ -26,7 +34,7 @@ export const registerSchema = z
       .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
       .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
       .regex(/[0-9]/, 'Password must contain at least one number'),
-    role: z.enum([ROLES.ADMIN, ROLES.EDITOR, ROLES.DONORS]).optional(),
+    // NOTE: role is intentionally NOT accepted here. Public sign-ups are always donors.
   })
   .refine(
     (data) => {
@@ -62,7 +70,6 @@ export const updateUserSchema = z
     //   .max(255, 'Address must not exceed 255 characters')
     //   .optional(),
     // pictures: z.array(z.string().url('Picture must be a valid URL')).optional(),
-    role: z.enum([ROLES.ADMIN, ROLES.EDITOR, ROLES.DONORS]).optional(),
     // avatar: z.string().url('Avatar must be a valid URL').optional(),
   })
   .refine(
@@ -96,6 +103,22 @@ export const changePasswordSchema = z
     path: ['confirmPassword'],
   });
 
+// Schemas for /auth password flows
+export const authChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: strongPasswordSchema,
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email('Invalid email address'),
+  callbackUrl: z.string().optional(),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(10, 'Invalid or expired token').max(512),
+  newPassword: strongPasswordSchema,
+});
+
 // Schema for creating admin/editor user
 export const createAdminSchema = z.object({
   fullName: z
@@ -103,9 +126,7 @@ export const createAdminSchema = z.object({
     .min(2, 'Full name must be at least 2 characters')
     .max(100, 'Full name must not exceed 100 characters'),
   email: z.string().email('Invalid email address'),
-  password: z
-    .string()
-    .min(6, 'Password must be at least 6 characters'),
+  password: strongPasswordSchema,
   role: z.enum([ROLES.ADMIN, ROLES.EDITOR], {
     errorMap: () => ({ message: 'Role must be either admin or editor' }),
   }),
@@ -153,7 +174,7 @@ export const getUsersQuerySchema = z.object({
     .optional()
     .transform((val) => (val ? parseInt(val, 10) : 10))
     .pipe(z.number().int().positive().max(100)),
-  searchTerm: z.string().optional(),
+  searchTerm: z.string().max(100).optional(),
   role: z.enum([ROLES.ADMIN, ROLES.EDITOR, ROLES.DONORS]).optional(),
 });
 
