@@ -1,8 +1,6 @@
-import axios from 'axios';
 import crypto from 'crypto';
 import { FilterQuery } from 'mongoose';
 import { MemberApplication, IMemberApplication } from './member.model';
-import { MemberPaymentSession } from './member-payment-session.model';
 import {
   CompleteMemberPaymentInput,
   InitiateMemberPaymentInput,
@@ -12,6 +10,8 @@ import { config } from '../../config';
 import { ApiError } from '../common/middleware/error.middleware';
 import { HTTP_STATUS } from '../../constants';
 import { logger } from '../common/utils/logger';
+import { escapeRegex } from '../common/utils/regex';
+import { paymentMatches, validateSslPayment } from '../common/utils/sslcommerz';
 import { sendMemberApplicationStatusEmail } from '../common/utils/email';
 
 export interface MemberApplicationFilters {
@@ -73,7 +73,7 @@ export class MemberService {
     }
 
     if (filters.searchTerm) {
-      const searchRegex = { $regex: filters.searchTerm, $options: 'i' };
+      const searchRegex = { $regex: escapeRegex(filters.searchTerm), $options: 'i' };
       query.$or = [
         { name: searchRegex },
         { email: searchRegex },
@@ -113,66 +113,58 @@ export class MemberService {
     const member = await MemberApplication.create(input);
     return member
   }
+  /**
+   * Verify an online membership payment with SSLCommerz and mark it completed.
+   * Checks status, tran_id, amount and currency. Idempotent.
+   */
+  async confirmOnlinePayment(tranId: string, valId?: string): Promise<boolean> {
+    const member = await MemberApplication.findOne({ tran_id: tranId });
+    if (!member) {
+      logger.warn(`Member payment for unknown tran_id ${tranId}`);
+      return false;
+    }
+    if (member.paymentStatus === 'completed') {
+      return true;
+    }
+    const data = await validateSslPayment(valId);
+    if (!data || !paymentMatches(data, { tranId, amount: member.amount })) {
+      logger.warn(`Member payment ${tranId}: could not be validated or amount mismatch`);
+      return false;
+    }
+    member.paymentStatus = 'completed';
+    member.transactionId = member.transactionId || tranId;
+    member.sslcommerzValId = valId;
+    member.sslcommerzData = data as Record<string, unknown>;
+    await member.save();
+    return true;
+  }
+
+  /**
+   * Mark a still-pending online payment as failed/cancelled (never downgrades a completed one)
+   */
+  async markOnlinePaymentUnsuccessful(tranId: string, status: 'failed' | 'cancel'): Promise<void> {
+    await MemberApplication.updateOne({ tran_id: tranId, paymentStatus: 'pending' }, { paymentStatus: status });
+  }
+
+  /**
+   * Used by the frontend /payment/member-success page.
+   * Returns the application once its payment is confirmed.
+   */
   async completeOnlinePayment(input: CompleteMemberPaymentInput): Promise<IMemberApplication> {
-    const session = await MemberPaymentSession.findOne({ transactionId: input.transactionId });
-    if (!session) {
+    const tranId = input.transactionId;
+    const existing = await MemberApplication.findOne({ tran_id: tranId });
+    if (!existing) {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Transaction not found');
     }
-
-    if (session.status === 'completed') {
-      const existing = await MemberApplication.findOne({ transactionId: input.transactionId });
-      if (existing) {
-        return existing;
-      }
-      throw new ApiError(HTTP_STATUS.CONFLICT, 'Transaction already processed');
+    if (existing.paymentStatus === 'completed') {
+      return existing;
     }
-
-    let validationData: SSLValidationResponse;
-    try {
-      const { data } = await axios.get<SSLValidationResponse>(config.sslcommerz.endpoints.validate, {
-        params: {
-          val_id: input.valId,
-          store_id: config.sslcommerz.storeId,
-          store_passwd: config.sslcommerz.storePassword,
-          format: 'json',
-        },
-        timeout: 15000,
-      });
-      validationData = data;
-    } catch (error) {
-      logger.error('SSLCommerz validation failed', error);
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Unable to validate transaction with SSLCommerz');
+    const ok = await this.confirmOnlinePayment(tranId, input.valId);
+    const confirmed = ok ? await MemberApplication.findOne({ tran_id: tranId }) : null;
+    if (!confirmed) {
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Payment has not been confirmed');
     }
-
-    const validationStatus = validationData?.status;
-    if (!validationStatus || !['VALID', 'VALIDATED'].includes(validationStatus)) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Transaction could not be validated');
-    }
-
-    if (validationData.tran_id !== input.transactionId) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Transaction ID mismatch');
-    }
-
-    const paidAmount = Number(validationData.amount);
-    if (Number.isNaN(paidAmount) || Math.abs(paidAmount - session.formData.amount) > 1) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Paid amount does not match application amount');
-    }
-
-    const application = await MemberApplication.create({
-      ...session.formData,
-      paymentMethod: 'online',
-      transactionId: input.transactionId,
-      paymentStatus: 'completed',
-      applicationStatus: 'pending_approval',
-      sslcommerzValId: input.valId,
-      sslcommerzData: validationData,
-    });
-
-    session.status = 'completed';
-    session.sslValidationData = validationData;
-    await session.save();
-
-    return application;
+    return confirmed;
   }
 
   async submitBankApplication(
@@ -192,29 +184,6 @@ export class MemberService {
     });
 
     return application;
-  }
-
-  async updateMember(
-    tran_id: string,
-    updates: Partial<{
-      
-      paymentStatus: string;
-      
-    }>
-  ): Promise<any> {
-    // Find by tran_id field (not _id) since SSLCommerz sends tran_id in callbacks
-    const member = await MemberApplication.findOneAndUpdate(
-      { tran_id: tran_id },
-      updates,
-      { new: true, runValidators: true }
-    );
-
-    if (!member) {
-      logger.error(`member not found with tran_id: ${tran_id}`);
-      throw new ApiError(HTTP_STATUS.NOT_FOUND, `member not found with transaction ID: ${tran_id}`);
-    }
-
-    return member;
   }
 
   async updateMemberApplicationStatus(

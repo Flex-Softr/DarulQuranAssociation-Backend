@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { donationCategoryController } from './donation-category.controller';
 import { authMiddleware } from '../common/middleware/auth.middleware';
+import { roleMiddleware } from '../common/middleware/role.middleware';
+import { ROLES } from '../../constants';
+
+// Content management is limited to admins and editors
+const staffOnly = [authMiddleware, roleMiddleware(ROLES.ADMIN, ROLES.EDITOR)];
 import { validate } from '../common/middleware/validate.middleware';
 import { createDonationCategorySchema, updateDonationCategorySchema } from './donation-category.schema';
 import { upload } from '../uploads/upload.middleware';
@@ -8,11 +13,11 @@ import { upload } from '../uploads/upload.middleware';
 const router = Router();
 
 // Get all donation categories (admin)
-router.get('/admin', authMiddleware, donationCategoryController.getAllDonationCategories);
+router.get('/admin', ...staffOnly, donationCategoryController.getAllDonationCategories);
 // Get donation category by slug (admin)
-router.get('/admin/:slug', authMiddleware, donationCategoryController.getDonationCategoryBySlug);
+router.get('/admin/:slug', ...staffOnly, donationCategoryController.getDonationCategoryBySlug);
 // Get single donation category by ID (admin)
-router.get('/admin/:id', authMiddleware, donationCategoryController.getDonationCategoryById);
+router.get('/admin/:id', ...staffOnly, donationCategoryController.getDonationCategoryById);
 
 // Get all donation categories (public)
 router.get('/', donationCategoryController.getAllDonationCategories);
@@ -24,7 +29,7 @@ router.get('/:slug', donationCategoryController.getDonationCategoryBySlug);
 router.get('/:id', donationCategoryController.getDonationCategoryById);
 
 // All mutation routes require authentication
-router.use(authMiddleware);
+router.use(...staffOnly);
 
 // Create new donation category - handle thumbnail file upload
 router.post(

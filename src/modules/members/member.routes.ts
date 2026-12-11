@@ -13,10 +13,11 @@ import { uploadMemberPaymentDocument } from '../uploads/upload.middleware';
 import { authMiddleware } from '../common/middleware/auth.middleware';
 import { roleMiddleware } from '../common/middleware/role.middleware';
 import { ROLES } from '../../constants';
+import { publicFormLimiter } from '../common/middleware/rate-limit.middleware';
 
 const router = Router();
 
-router.post('/online-payment', validate(initiateMemberPaymentSchema), memberController.initiatePayment);
+router.post('/online-payment', publicFormLimiter, validate(initiateMemberPaymentSchema), memberController.initiatePayment);
 
 router.post('/complete-payment', validate(completeMemberPaymentSchema), memberController.completePayment);
 
@@ -24,15 +25,20 @@ router.post('/complete-payment', validate(completeMemberPaymentSchema), memberCo
 router.post("/payment/success", memberController.sslSuccess);
 router.post("/payment/fail", memberController.sslFail);
 router.post("/payment/cancel", memberController.sslCancel);
+router.post("/payment/ipn", memberController.sslIpn);
 
 router.post(
   '/apply',
+  publicFormLimiter,
   uploadMemberPaymentDocument.single('paymentDocument'),
   validate(submitMemberApplicationSchema),
   memberController.submitApplication
 );
 
 router.use(authMiddleware, roleMiddleware(ROLES.ADMIN));
+
+// Private payment documents (bank slips)
+router.get('/documents/:filename', memberController.getPaymentDocument);
 
 router.get(
   '/',

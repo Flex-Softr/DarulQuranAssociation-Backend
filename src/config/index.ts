@@ -18,6 +18,10 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().default('./uploads'),
   SALT_ROUNDS: z.string().regex(/^\d+$/).transform(Number).default('12'),
   BACKEND_URL: z.string().url('BACKEND_URL must be a valid URL').optional(),
+  BASE_URL: z.string().url('BASE_URL must be a valid URL').optional(),
+  FRONTEND_URL: z.string().url('FRONTEND_URL must be a valid URL').optional(),
+  ALLOW_PUBLIC_REGISTRATION: z.enum(['true', 'false']).default('false'),
+  CONTACT_EMAIL: z.string().email('CONTACT_EMAIL must be a valid email').optional(),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.string().regex(/^\d+$/).transform(Number).default('587').optional(),
   SMTP_EMAIL: z.string().email('SMTP_EMAIL must be a valid email').optional(),
@@ -65,8 +69,16 @@ export const config = {
     refreshExpires: parseResult.data.REFRESH_TOKEN_EXPIRES,
   },
   cors: {
-    origin: parseResult.data.CORS_ORIGIN.split(',').map((o) => o.trim()),
+    origin: parseResult.data.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean),
   },
+  urls: {
+    backend: (parseResult.data.BASE_URL || parseResult.data.BACKEND_URL || `http://localhost:${parseResult.data.PORT}`).replace(/\/+$/, ''),
+    frontend: (parseResult.data.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, ''),
+  },
+  auth: {
+    allowPublicRegistration: parseResult.data.ALLOW_PUBLIC_REGISTRATION === 'true',
+  },
+  contactEmail: parseResult.data.CONTACT_EMAIL || parseResult.data.SMTP_EMAIL,
   upload: {
     dir: parseResult.data.UPLOAD_DIR,
     ...(parseResult.data.BACKEND_URL && { backendUrl: parseResult.data.BACKEND_URL }),

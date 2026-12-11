@@ -13,6 +13,7 @@ import donationCategoryRoutes from './modules/donation-categories/donation-categ
 import volunteerRoutes from './modules/volunteers/volunteer.routes';
 import memberRoutes from './modules/members/member.routes';
 import galleryCategoryRoutes from './modules/gallery-category/gallery-category.routes';
+import contactRoutes from './modules/contact/contact.routes';
 
 const router = Router();
 
@@ -31,6 +32,7 @@ router.use('/donation-categories', donationCategoryRoutes);
 router.use('/volunteers', volunteerRoutes);
 router.use('/members', memberRoutes);
 router.use('/gallery-category', galleryCategoryRoutes);
+router.use('/contact', contactRoutes);
  
 export default router;
 

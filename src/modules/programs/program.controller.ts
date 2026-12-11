@@ -5,7 +5,7 @@ import { programService } from './program.service';
 import { ApiError } from '../common/middleware/error.middleware';
 import { HTTP_STATUS } from '../../constants';
 import { asyncHandler } from '../common/middleware/async.handler';
-import { getFileUrl } from '../uploads/upload.middleware';
+import { deleteUploadedFile, getFileUrl } from '../uploads/upload.middleware';
 import { config } from '../../config';
 
 export class ProgramController {
@@ -323,29 +323,9 @@ export class ProgramController {
     // Get program to delete associated files
     const program = await programService.getProgramById(id);
 
-    // Delete thumbnail file
-    if (program.thumbnail) {
-      const thumbnailPath = program.thumbnail.replace('/api/uploads/', '').replace('/uploads/', '');
-      const filePath = path.resolve(process.cwd(), config.upload.dir, thumbnailPath);
-      if (fs.existsSync(filePath)) {
-        fs.unlink(filePath, (err) => {
-          if (err) console.error('Error deleting thumbnail file:', err);
-        });
-      }
-    }
-
-    // Delete media files
-    if (program.media && program.media.length > 0) {
-      program.media.forEach((mediaUrl) => {
-        const mediaPath = mediaUrl.replace('/api/uploads/', '').replace('/uploads/', '');
-        const filePath = path.resolve(process.cwd(), config.upload.dir, mediaPath);
-        if (fs.existsSync(filePath)) {
-          fs.unlink(filePath, (err) => {
-            if (err) console.error('Error deleting media file:', err);
-          });
-        }
-      });
-    }
+    // Delete associated files (only inside the uploads folder)
+    deleteUploadedFile(program.thumbnail);
+    (program.media || []).forEach((mediaUrl) => deleteUploadedFile(mediaUrl));
 
     await programService.deleteProgram(id);
 

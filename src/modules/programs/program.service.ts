@@ -1,3 +1,4 @@
+import { escapeRegex } from '../common/utils/regex';
 import { FilterQuery } from 'mongoose';
 import { Program, IProgram } from './program.model';
 import { ApiError } from '../common/middleware/error.middleware';
@@ -103,9 +104,9 @@ export class ProgramService {
     // Search filter
     if (filters?.search) {
       query.$or = [
-        { title: { $regex: filters.search, $options: 'i' } },
-        { subtitle: { $regex: filters.search, $options: 'i' } },
-        { description: { $regex: filters.search, $options: 'i' } },
+        { title: { $regex: escapeRegex(filters.search), $options: 'i' } },
+        { subtitle: { $regex: escapeRegex(filters.search), $options: 'i' } },
+        { description: { $regex: escapeRegex(filters.search), $options: 'i' } },
       ];
     }
 

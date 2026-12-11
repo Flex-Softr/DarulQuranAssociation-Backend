@@ -8,6 +8,8 @@ export interface IUser extends Document {
   passwordHash: string;
   role: Role;
   refreshTokenHash?: string; // For single device, use array for multi-device
+  resetPasswordTokenHash?: string;
+  resetPasswordExpires?: Date;
   // avatar?: string;
   // address?: string;
   pictures: string[];
@@ -59,6 +61,14 @@ const userSchema = new Schema<IUser>(
     refreshTokenHash: {
       type: String,
       select: false, // Don't include refresh token hash in queries by default
+    },
+    resetPasswordTokenHash: {
+      type: String,
+      select: false,
+    },
+    resetPasswordExpires: {
+      type: Date,
+      select: false,
     },
     // avatar: {
     //   type: String,

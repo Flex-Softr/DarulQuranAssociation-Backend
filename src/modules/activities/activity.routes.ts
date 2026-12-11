@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { activityController } from './activity.controller';
 import { authMiddleware } from '../common/middleware/auth.middleware';
+import { roleMiddleware } from '../common/middleware/role.middleware';
+import { ROLES } from '../../constants';
+
+// Content management is limited to admins and editors
+const staffOnly = [authMiddleware, roleMiddleware(ROLES.ADMIN, ROLES.EDITOR)];
 import { validate } from '../common/middleware/validate.middleware';
 import { createActivitySchema, updateActivitySchema } from './activity.schema';
 
@@ -13,7 +18,7 @@ router.get('/', activityController.getAllActivities);
 router.get('/:id', activityController.getActivityById);
 
 // All mutation routes require authentication
-router.use(authMiddleware);
+router.use(...staffOnly);
 
 // Create new activity
 router.post('/', validate(createActivitySchema), activityController.createActivity);

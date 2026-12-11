@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { galleryController } from './gallery.controller';
 import { authMiddleware } from '../common/middleware/auth.middleware';
+import { roleMiddleware } from '../common/middleware/role.middleware';
+import { ROLES } from '../../constants';
+
+// Content management is limited to admins and editors
+const staffOnly = [authMiddleware, roleMiddleware(ROLES.ADMIN, ROLES.EDITOR)];
 import { validate } from '../common/middleware/validate.middleware';
 import { createGalleryItemSchema, updateGalleryItemSchema } from './gallery.schema';
 import { upload } from '../uploads/upload.middleware';
@@ -8,9 +13,9 @@ import { upload } from '../uploads/upload.middleware';
 const router = Router();
 
 // Get all gallery items (admin)
-router.get('/admin', authMiddleware, galleryController.getAllGalleryItems);
+router.get('/admin', ...staffOnly, galleryController.getAllGalleryItems);
 // Get single gallery item by ID (admin)
-router.get('/admin/:id', authMiddleware, galleryController.getGalleryItemById);
+router.get('/admin/:id', ...staffOnly, galleryController.getGalleryItemById);
 
 // Get all gallery items (public)
 router.get('/', galleryController.getAllGalleryItems);
@@ -19,7 +24,7 @@ router.get('/', galleryController.getAllGalleryItems);
 router.get('/:id', galleryController.getGalleryItemById);
 
 // All mutation routes require authentication
-router.use(authMiddleware);
+router.use(...staffOnly);
 
 // Create new gallery item
 router.post(

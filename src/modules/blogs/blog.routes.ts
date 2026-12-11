@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { blogController } from './blog.controller';
 import { authMiddleware } from '../common/middleware/auth.middleware';
+import { roleMiddleware } from '../common/middleware/role.middleware';
+import { ROLES } from '../../constants';
+
+// Content management is limited to admins and editors
+const staffOnly = [authMiddleware, roleMiddleware(ROLES.ADMIN, ROLES.EDITOR)];
 import { validate } from '../common/middleware/validate.middleware';
 import { createBlogSchema, updateBlogSchema } from './blog.schema';
 import { upload } from '../uploads/upload.middleware';
@@ -8,8 +13,8 @@ import { upload } from '../uploads/upload.middleware';
 const router = Router();
 
 // Get all blogs (admin) - requires authentication
-router.get('/admin', authMiddleware, blogController.getAllBlogs);
-router.get('/admin/:id', authMiddleware, blogController.getBlogById);
+router.get('/admin', ...staffOnly, blogController.getAllBlogs);
+router.get('/admin/:id', ...staffOnly, blogController.getBlogById);
 
 // Get all blogs (public)
 router.get('/', blogController.getAllBlogs);
@@ -19,7 +24,7 @@ router.get('/:id', blogController.getBlogById);
 
 
 // All mutation routes require authentication
-router.use(authMiddleware);
+router.use(...staffOnly);
 
 
 
@@ -27,8 +32,9 @@ router.use(authMiddleware);
 
 
 // Create new blog (admin) - handle thumbnail (single) and images (multiple) file uploads
+// Create blog. '/' is what the dashboard calls; '/admin' kept for backward compatibility.
 router.post(
-  '/admin',
+  ['/', '/admin'],
   upload.fields([
     { name: 'thumbnail', maxCount: 1 },
     { name: 'images', maxCount: 20 },

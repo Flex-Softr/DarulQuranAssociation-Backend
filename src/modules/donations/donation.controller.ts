@@ -1,539 +1,202 @@
-// import { Request, Response, NextFunction } from 'express';
-// import { donationService } from './donation.service';
-// import { ApiError } from '@/modules/common/middleware/error.middleware';
-// import { HTTP_STATUS } from '@/constants';
-// import { asyncHandler } from '@/modules/common/middleware/async.handler';
-// import { DonationStatus, DonationPurpose } from './donation.model';
-// import axios from 'axios';
-
-// export class DonationController {
-//   /**
-//    * Create new donation (public endpoint)
-//    * POST /api/donations
-//    */
-//   // createDonation = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-//   //   const { purpose, contact, amount } = req.body;
-
-//   //   const donation = await donationService.createDonation({
-//   //     purpose,
-//   //     contact,
-//   //     amount,
-//   //   });
-
-//   //   res.status(HTTP_STATUS.CREATED).json({
-//   //     success: true,
-//   //     data: {
-//   //       id: donation.id,
-//   //       purpose: donation.purpose,
-//   //       contact: donation.contact,
-//   //       amount: donation.amount,
-//   //       status: donation.status, 
-//   //       createdAt: donation.createdAt,
-//   //       updatedAt: donation.updatedAt,
-//   //     },
-//   //     message: 'Donation submitted successfully',
-//   //   });
-//   // });
-
-//   createDonation = asyncHandler(async (req: Request, res: Response) => {
-//     const { purpose, contact, amount, success_url, fail_url, cancel_url } = req.body;
-  
-//     // 1️⃣ Save donation in DB first
-//     const donation = await donationService.createDonation({
-//       purpose,
-//       contact,
-//       amount,
-//     });
-  
-//     // 2️⃣ SSLCOMMERZ payload
-//     const sslData = {
-//       store_id: process.env.SSLCOMMERZ_STORE_ID,
-//       store_passwd: process.env.SSLCOMMERZ_STORE_PASSWORD,
-//       total_amount: amount,
-//       currency: "BDT",
-//       tran_id: donation.id, // UNIQUE ID
-//       success_url,
-//       fail_url,
-//       cancel_url,
-  
-//       // Customer data (required)
-//       cus_name: "Donor",
-//       cus_email: contact,
-//       cus_add1: "Dhaka",
-//       cus_city: "Dhaka",
-//       cus_country: "Bangladesh",
-//       cus_phone: contact,
-  
-//       // Shipment (required but can be dummy)
-//       shipping_method: "NO",
-//       product_name: purpose,
-//       product_category: "Donation",
-//       product_profile: "non-physical",
-//     };
-  
-//     const apiUrl = process.env.SSLCOMMERZ_IS_LIVE === "true"
-//       ? "https://securepay.sslcommerz.com/gwprocess/v4/api.php"
-//       : "https://sandbox.sslcommerz.com/gwprocess/v4/api.php";
-  
-//     // 3️⃣ Call SSLCOMMERZ API
-//     const response = await axios.post(apiUrl, sslData);
-  
-//     if (response.data?.GatewayPageURL) {
-//       return res.json({
-//         success: true,
-//         data: {
-//           id: donation.id,
-//           url: response.data.GatewayPageURL, // frontend will redirect here
-//         },
-//       });
-//     }
-  
-//     return res.status(500).json({
-//       success: false,
-//       message: "Failed to create payment session",
-//     });
-//   });
-  
-//   /**
-//    * Get all donations (admin only)
-//    * GET /api/donations
-//    * Query params: page, limit, status, purpose, startDate, endDate
-//    */
-//   getAllDonations = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-//     const page = req.query.page ? parseInt(req.query.page as string, 10) : 1;
-//     const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 10;
-//     const status = req.query.status as DonationStatus | undefined;
-//     const purpose = req.query.purpose as DonationPurpose | undefined;
-//     const startDate = req.query.startDate ? new Date(req.query.startDate as string) : undefined;
-//     const endDate = req.query.endDate ? new Date(req.query.endDate as string) : undefined;
-
-//     const filters = {
-//       ...(status && { status }),
-//       ...(purpose && { purpose }),
-//       ...(startDate && { startDate }),
-//       ...(endDate && { endDate }),
-//     };
-
-//     const result = await donationService.getAllDonations(filters, { page, limit });
-
-//     res.status(HTTP_STATUS.OK).json({
-//       success: true,
-//       data: result.data.map((donation) => ({
-//         id: donation.id,
-//         purpose: donation.purpose,
-//         contact: donation.contact,
-//         amount: donation.amount,
-//         status: donation.status,
-//         createdAt: donation.createdAt,
-//         updatedAt: donation.updatedAt,
-//       })),
-//       pagination: result.pagination,
-//     });
-//   });
-
-//   /**
-//    * Get single donation (admin only)
-//    * GET /api/donations/:id
-//    */
-//   getDonationById = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-//     const { id } = req.params;
-//     const donation = await donationService.getDonationById(id);
-
-//     res.status(HTTP_STATUS.OK).json({
-//       success: true,
-//       data: {
-//         id: donation.id,
-//         purpose: donation.purpose,
-//         contact: donation.contact,
-//         amount: donation.amount,
-//         status: donation.status,
-//         createdAt: donation.createdAt,
-//         updatedAt: donation.updatedAt,
-//       },
-//     });
-//   });
-
-//   /**
-//    * Get current user's donations
-//    * GET /api/donations/my
-//    */
-//   getMyDonations = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-//     if (!req.user) {
-//       throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Not authenticated');
-//     }
-
-//     // List donations by contact matching user's email or phone
-//     const contacts: string[] = [];
-//     if (req.user.email) contacts.push(req.user.email);
-//     if (req.user.phone) contacts.push(req.user.phone);
-
-//     const filtered = await donationService.getDonationsByContacts(contacts);
-
-//     res.status(HTTP_STATUS.OK).json({
-//       success: true,
-//       data: filtered.map((donation) => ({
-//         _id: donation.id,
-//         userId: req.user?.id,
-//         amount: donation.amount,
-//         method: undefined,
-//         reference: undefined,
-//         status: (donation.status as string).toUpperCase(),
-//         createdAt: donation.createdAt,
-//         updatedAt: donation.updatedAt,
-//       })),
-//     });
-//   });
-// }
-
-// sslSuccess = asyncHandler(async (req: Request, res: Response) => {
-//   const { tran_id } = req.body;
-
-//   await donationService.updateDonationStatus(tran_id, "success");
-
-//   return res.redirect(`${process.env.FRONTEND_URL}/payment/success`);
-// });
-
-// sslFail = asyncHandler(async (req: Request, res: Response) => {
-//   const { tran_id } = req.body;
-
-//   await donationService.updateDonationStatus(tran_id, "failed");
-
-//   return res.redirect(`${process.env.FRONTEND_URL}/payment/fail`);
-// });
-
-// sslCancel = asyncHandler(async (req: Request, res: Response) => {
-//   const { tran_id } = req.body;
-
-//   await donationService.updateDonationStatus(tran_id, "cancelled");
-
-//   return res.redirect(`${process.env.FRONTEND_URL}/payment/unsuccessfull`);
-// });
-
-
-
-// export const donationController = new DonationController();
-
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { donationService } from './donation.service';
 import { HTTP_STATUS } from '../../constants';
 import { asyncHandler } from '../common/middleware/async.handler';
-import { DonationStatus, DonationPurpose, DONATION_STATUS, IDonation, Donation } from './donation.model';
-import axios from 'axios';
+import { DonationStatus, DonationPurpose, DONATION_STATUS, Donation } from './donation.model';
 import { ApiError } from '../common/middleware/error.middleware';
 import { config } from '../../config';
-import mongoose from 'mongoose';
 import { logger } from '../common/utils/logger';
+import {
+  paymentMatches,
+  redirectPage,
+  sslCallbackUrls,
+  validateSslPayment,
+} from '../common/utils/sslcommerz';
 
-const SSLCommerzPayment = require("sslcommerz-lts");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const SSLCommerzPayment = require('sslcommerz-lts');
+
+type CallbackOutcome = 'success' | 'fail' | 'cancel';
+
+const pickTranId = (req: Request): string | undefined => {
+  const value = req.body?.tran_id ?? req.query?.tran_id;
+  return typeof value === 'string' && value.length <= 100 ? value : undefined;
+};
+
 export class DonationController {
-  private async validatePaymentCallback(
-    valId: string | undefined,
-    tranId: string
-  ): Promise<void> {
-    if (!valId) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Payment validation token is missing');
+  /**
+   * Confirm a donation as completed after verifying it with SSLCommerz
+   * (validated status, same tran_id, same amount and currency). Idempotent.
+   */
+  private async confirmDonation(tranId: string, valId: string | undefined): Promise<boolean> {
+    const donation = await Donation.findOne({ tran_id: tranId });
+    if (!donation) {
+      logger.warn(`Donation callback for unknown tran_id ${tranId}`);
+      return false;
     }
-
-    let validationData: { status?: string; tran_id?: string; amount?: string | number };
-    try {
-      const { data } = await axios.get(config.sslcommerz.endpoints.validate, {
-        params: {
-          val_id: valId,
-          store_id: config.sslcommerz.storeId,
-          store_passwd: config.sslcommerz.storePassword,
-          format: 'json',
-        },
-        timeout: 15000,
-      });
-      validationData = data;
-    } catch (error) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Unable to validate payment callback');
+    if (donation.status === DONATION_STATUS.COMPLETED) {
+      return true;
     }
-
-    const status = validationData?.status || '';
-    if (!['VALID', 'VALIDATED'].includes(status)) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Payment callback validation failed');
+    const data = await validateSslPayment(valId);
+    if (!data || !paymentMatches(data, { tranId, amount: donation.amount })) {
+      logger.warn(`Donation ${tranId}: payment could not be validated or amount mismatch`);
+      return false;
     }
-
-    if (validationData.tran_id !== tranId) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Transaction mismatch in callback');
-    }
+    donation.status = DONATION_STATUS.COMPLETED;
+    await donation.save();
+    return true;
   }
 
-  /** ------------------ CREATE DONATION + SSLCOMMERZ ------------------ **/
-//   createDonation = asyncHandler(async (req: Request, res: Response) => {
-//     const { purpose, contact, amount } = req.body;
-
-//     // 1️⃣ Save donation in DB
-//     const donation = await donationService.createDonation({
-//       purpose,
-//       contact,
-//       amount,
-//     });
-
-//     // 2️⃣ SSLCOMMERZ URLs (backend controlled)
-//     const success_url = `${process.env.BASE_URL}/api/donations/payment/success`;
-//     const fail_url = `${process.env.BASE_URL}/api/donations/payment/fail`;
-//     const cancel_url = `${process.env.BASE_URL}/api/donations/payment/cancel`;
-
-//     // 3️⃣ Payload
-//     const sslData = {
-      
-//       total_amount: amount,
-//       currency: "BDT",
-//       tran_id: donation.id,
-
-//       success_url,
-//       fail_url,
-//       cancel_url,
-
-//       cus_name: "Donor",
-//       cus_email: contact,
-//       cus_add1: "Dhaka",
-//       cus_city: "Dhaka",
-//       cus_country: "Bangladesh",
-//       cus_phone: contact,
-
-//       shipping_method: "NO",
-//       product_name: purpose,
-//       product_category: "Donation",
-//       product_profile: "non-physical",
-//     };
-
-// //     const apiUrl =
-// //       process.env.SSLCOMMERZ_IS_LIVE === "true"
-// //         ? "https://securepay.sslcommerz.com/gwprocess/v4/api.php"
-// //         : "https://sandbox.sslcommerz.com/gwprocess/v4/api.php";
-
-// //     // 4️⃣ Create SSLCOMMERZ Session
-// //     const response = await axios.post(apiUrl, sslData);
-// // console.log(response.data);
-//  const sslcz = new SSLCommerzPayment(store_id, store_password, is_live);
-//     sslcz.init(sslData).then((apiResponse: any) => {
-//         let GatewayPageURL = apiResponse.GatewayPageURL;
-//         res.send({ url: GatewayPageURL });
-//     });
-
-//     // if (apiResponse.GatewayPageURL) {
-//     //   return res.json({
-//     //     success: true,
-//     //     data: {
-//     //       id: donation.id,
-//     //       url: response.data.GatewayPageURL,
-//     //     },
-//     //   });
-//     // }
-
-//     return res.status(500).json({
-//       success: false,
-//       message: "Failed to create payment session",
-//     });
-//   });
-createDonation = asyncHandler(async (req: Request, res: Response) => {
-  const { purpose, contact, amount, name, behalf } = req.body;
-
-  // Validate required fields
-  if (!purpose || !contact || !amount) {
-    throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Purpose, contact, and amount are required');
-  }
-
-  // 1️⃣ Save donation in DB
-  
-
-  // 2️⃣ SSLCOMMERZ URLs
-  const baseUrl = process.env.BASE_URL || `http://localhost:5000`;
-  const success_url = `${baseUrl}/api/v1/donations/payment/success`;
-  const fail_url = `${baseUrl}/api/v1/donations/payment/fail`;
-  const cancel_url = `${baseUrl}/api/v1/donations/payment/cancel`;
-  const tran_id = new mongoose.Types.ObjectId().toString();
-  // 3️⃣ Payload
-  const sslData = {
-    total_amount: amount,
-    currency: "BDT",
-    tran_id: tran_id,
-    success_url,
-    fail_url,
-    cancel_url,
-    cus_name: "Donor",
-    cus_email: contact,
-    cus_add1: "Dhaka",
-    cus_city: "Dhaka",
-    cus_country: "Bangladesh",
-    cus_phone: contact,
-    shipping_method: "NO",
-    product_name: purpose,
-    product_category: "Donation",
-    product_profile: "non-physical",
-  };
-
-  // 4️⃣ Initialize SSLCommerz with proper config (boolean isLive)
-  const sslcz = new SSLCommerzPayment(
-    config.sslcommerz.storeId,
-    config.sslcommerz.storePassword,
-    config.sslcommerz.isLive
-  );
-
-  try {
-    const apiResponse = await sslcz.init(sslData);
-    
-    // Check for SSLCommerz errors
-    if (apiResponse.status === 'FAILED' || apiResponse.failedreason) {
-      logger.error('SSLCommerz Error', apiResponse);
-      throw new ApiError(
-        HTTP_STATUS.BAD_REQUEST,
-        apiResponse.failedreason || 'Payment gateway initialization failed. Please check your SSLCommerz credentials.'
-      );
-    }
-
-    if (apiResponse.GatewayPageURL) {
-      const donation = await donationService.createDonation({
-        purpose,
-        contact,
-        amount,
-        name,
-        behalf,
-        tran_id: tran_id,
-      });
-      return res.status(HTTP_STATUS.OK).json({
-        success: true,
-        data: {
-          id: donation.id,
-          url: apiResponse.GatewayPageURL,
-        },
-      });
-    }
-
-    throw new ApiError(HTTP_STATUS.INTERNAL_ERROR, 'Failed to create payment session');
-  } catch (err: any) {
-    logger.error('SSLCOMMERZ ERROR', err);
-    
-    // If it's already an ApiError, rethrow it
-    if (err instanceof ApiError) {
-      throw err;
-    }
-    
-    // Otherwise, wrap it in a generic error
-    throw new ApiError(
-      HTTP_STATUS.INTERNAL_ERROR,
-      err.message || 'Payment gateway initialization failed'
+  /**
+   * Mark a still-pending donation as failed. A completed donation is never downgraded.
+   */
+  private async failDonation(tranId: string): Promise<void> {
+    await Donation.updateOne(
+      { tran_id: tranId, status: DONATION_STATUS.PENDING },
+      { status: DONATION_STATUS.FAILED }
     );
   }
-});
-  /** ------------------ PAYMENT SUCCESS CALLBACK ------------------ **/
-  sslSuccess = asyncHandler(async (req: Request, res: Response) => {
-    const { tran_id, val_id } = req.body;
-    
-    if (!tran_id) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Transaction ID is required');
+
+  /** ------------------ CREATE DONATION + SSLCOMMERZ SESSION ------------------ **/
+  createDonation = asyncHandler(async (req: Request, res: Response) => {
+    const { purpose, contact, amount, name, behalf } = req.body;
+
+    if (!contact || !amount) {
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Contact and amount are required');
     }
 
-    await this.validatePaymentCallback(val_id, tran_id);
+    const tran_id = new mongoose.Types.ObjectId().toString();
 
-    // Update donation status by tran_id after gateway validation
-    await donationService.updateDonation(tran_id, { status: DONATION_STATUS.COMPLETED });
+    const sslData = {
+      total_amount: amount,
+      currency: 'BDT',
+      tran_id,
+      ...sslCallbackUrls('donations'),
+      cus_name: name || 'Donor',
+      cus_email: contact,
+      cus_add1: 'Dhaka',
+      cus_city: 'Dhaka',
+      cus_country: 'Bangladesh',
+      cus_phone: contact,
+      shipping_method: 'NO',
+      product_name: purpose || 'Donation',
+      product_category: 'Donation',
+      product_profile: 'non-physical',
+    };
 
-    // Get frontend URL from env or use default
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    // Include tran_id as query parameter for frontend
-    const encodedTranId = encodeURIComponent(tran_id);
-    const redirectUrl = `${frontendUrl}/payment/success?tran_id=${encodedTranId}`;
+    const sslcz = new SSLCommerzPayment(
+      config.sslcommerz.storeId,
+      config.sslcommerz.storePassword,
+      config.sslcommerz.isLive
+    );
 
-    // Return HTML page that redirects to frontend (SSLCommerz sends POST, so redirect() won't work)
-    return res.setHeader('Content-Type', 'text/html').send(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Payment Success</title>
-          <meta http-equiv="refresh" content="0;url=${redirectUrl}">
-          <script>window.location.href = "${redirectUrl}";</script>
-        </head>
-        <body>
-          <p>Payment successful! Redirecting...</p>
-          <p>If you are not redirected, <a href="${redirectUrl}">click here</a>.</p>
-        </body>
-      </html>
-    `);
+    let apiResponse: { status?: string; failedreason?: string; GatewayPageURL?: string };
+    try {
+      apiResponse = await sslcz.init(sslData);
+    } catch (err) {
+      logger.error('SSLCommerz init error', err instanceof Error ? err.message : err);
+      throw new ApiError(HTTP_STATUS.INTERNAL_ERROR, 'Payment gateway initialization failed');
+    }
+
+    if (apiResponse?.status === 'FAILED' || apiResponse?.failedreason || !apiResponse?.GatewayPageURL) {
+      logger.error('SSLCommerz init failed', apiResponse?.failedreason);
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Payment gateway initialization failed');
+    }
+
+    const donation = await donationService.createDonation({
+      purpose,
+      contact,
+      amount,
+      name,
+      behalf,
+      tran_id,
+    });
+
+    return res.status(HTTP_STATUS.OK).json({
+      success: true,
+      data: {
+        id: donation.id,
+        url: apiResponse.GatewayPageURL,
+      },
+    });
   });
 
-  /** ------------------ PAYMENT FAIL CALLBACK ------------------ **/
-  sslFail = asyncHandler(async (req: Request, res: Response) => {
-    const { tran_id, val_id } = req.body;
+  /** ------------------ SSLCOMMERZ BROWSER CALLBACKS ------------------ **/
+  private handleCallback = (outcome: CallbackOutcome) =>
+    asyncHandler(async (req: Request, res: Response) => {
+      const tranId = pickTranId(req);
+      const frontend = config.urls.frontend;
+      let target = `${frontend}/payment/unsuccessfull`;
+      let title = 'Payment cancelled';
 
-    if (!tran_id) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Transaction ID is required');
+      if (tranId) {
+        try {
+          if (outcome === 'success') {
+            const ok = await this.confirmDonation(tranId, req.body?.val_id);
+            if (ok) {
+              target = `${frontend}/payment/success?tran_id=${encodeURIComponent(tranId)}`;
+              title = 'Payment successful';
+            } else {
+              target = `${frontend}/payment/fail`;
+              title = 'Payment could not be verified';
+            }
+          } else {
+            await this.failDonation(tranId);
+            if (outcome === 'fail') {
+              target = `${frontend}/payment/fail`;
+              title = 'Payment failed';
+            }
+          }
+        } catch (err) {
+          logger.error('Donation callback error', err instanceof Error ? err.message : err);
+          target = `${frontend}/payment/fail`;
+          title = 'Payment failed';
+        }
+      } else if (outcome !== 'cancel') {
+        target = `${frontend}/payment/fail`;
+        title = 'Payment failed';
+      }
+
+      // Always send the user back to the site (never leave them on a JSON error)
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(HTTP_STATUS.OK).send(redirectPage(target, title));
+    });
+
+  sslSuccess = this.handleCallback('success');
+  sslFail = this.handleCallback('fail');
+  sslCancel = this.handleCallback('cancel');
+
+  /**
+   * SSLCommerz IPN (server-to-server). Confirms the payment even if the user
+   * closed the browser before being redirected.
+   */
+  sslIpn = asyncHandler(async (req: Request, res: Response) => {
+    const tranId = pickTranId(req);
+    const status = String(req.body?.status || '').toUpperCase();
+    if (!tranId) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ success: false });
     }
-
-    await this.validatePaymentCallback(val_id, tran_id);
-
-    // Update donation status
-    await donationService.updateDonation(tran_id, { status: "failed" });
-
-    // Get frontend URL from env or use default
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    const redirectUrl = `${frontendUrl}/payment/fail`;
-
-    // Return HTML page that redirects to frontend
-    return res.setHeader('Content-Type', 'text/html').send(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Payment Failed</title>
-          <meta http-equiv="refresh" content="0;url=${redirectUrl}">
-          <script>window.location.href = "${redirectUrl}";</script>
-        </head>
-        <body>
-          <p>Payment failed! Redirecting...</p>
-          <p>If you are not redirected, <a href="${redirectUrl}">click here</a>.</p>
-        </body>
-      </html>
-    `);
-  });
-
-  /** ------------------ PAYMENT CANCEL CALLBACK ------------------ **/
-  sslCancel = asyncHandler(async (req: Request, res: Response) => {
-    const { tran_id, val_id } = req.body;
-
-    if (!tran_id) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Transaction ID is required');
+    if (status === 'VALID' || status === 'VALIDATED') {
+      const ok = await this.confirmDonation(tranId, req.body?.val_id);
+      return res.status(HTTP_STATUS.OK).json({ success: ok });
     }
-
-    await this.validatePaymentCallback(val_id, tran_id);
-
-    // Update donation status
-    await donationService.updateDonation(tran_id, { status: DONATION_STATUS.FAILED });
-
-    // Get frontend URL from env or use default
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    const redirectUrl = `${frontendUrl}/payment/unsuccessfull`;
-
-    // Return HTML page that redirects to frontend
-    return res.setHeader('Content-Type', 'text/html').send(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Payment Cancelled</title>
-          <meta http-equiv="refresh" content="0;url=${redirectUrl}">
-          <script>window.location.href = "${redirectUrl}";</script>
-        </head>
-        <body>
-          <p>Payment cancelled! Redirecting...</p>
-          <p>If you are not redirected, <a href="${redirectUrl}">click here</a>.</p>
-        </body>
-      </html>
-    `);
+    if (status === 'FAILED' || status === 'CANCELLED' || status === 'EXPIRED') {
+      await this.failDonation(tranId);
+    }
+    return res.status(HTTP_STATUS.OK).json({ success: true });
   });
 
   /** ------------------ ADMIN FUNCTIONS BELOW ------------------ **/
-
   getAllDonations = asyncHandler(async (req: Request, res: Response) => {
-    const page = req.query.page ? parseInt(req.query.page as string, 10) : 1;
-    const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 10;
-
-    const tran_id = req.query.tran_id as string | undefined;
-    const purpose = req.query.purpose as DonationPurpose | undefined;
-    const contact = req.query.contact as string | undefined;
-    const startDate = req.query.startDate ? new Date(req.query.startDate as string) : undefined;
-    const endDate = req.query.endDate ? new Date(req.query.endDate as string) : undefined;
+    const page = req.query.page ? parseInt(req.query.page as string, 10) || 1 : 1;
+    const limit = req.query.limit ? Math.min(parseInt(req.query.limit as string, 10) || 10, 100) : 10;
+    const str = (v: unknown) => (typeof v === 'string' && v.length > 0 ? v : undefined);
+    const tran_id = str(req.query.tran_id);
+    const purpose = str(req.query.purpose) as DonationPurpose | undefined;
+    const contact = str(req.query.contact);
+    const startDate = str(req.query.startDate) ? new Date(req.query.startDate as string) : undefined;
+    const endDate = str(req.query.endDate) ? new Date(req.query.endDate as string) : undefined;
 
     // Always filter by status 'completed'
     const filters = {
@@ -541,15 +204,13 @@ createDonation = asyncHandler(async (req: Request, res: Response) => {
       ...(tran_id && { tran_id }),
       ...(purpose && { purpose }),
       ...(contact && { contact }),
-      ...(startDate && { startDate }),
-      ...(endDate && { endDate }),
+      ...(startDate && !Number.isNaN(startDate.getTime()) && { startDate }),
+      ...(endDate && !Number.isNaN(endDate.getTime()) && { endDate }),
     };
-    
+
     const result = await donationService.getAllDonations(filters, { page, limit });
-    
-    // Calculate total donation amount with the same filters
     const totalDonationAmount = await donationService.getTotalDonationAmount(filters);
-    
+
     res.status(HTTP_STATUS.OK).json({
       success: true,
       data: result.data,
@@ -561,7 +222,6 @@ createDonation = asyncHandler(async (req: Request, res: Response) => {
   getDonationById = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const donation = await donationService.getDonationById(id);
-
     res.status(HTTP_STATUS.OK).json({
       success: true,
       data: donation,
@@ -570,7 +230,7 @@ createDonation = asyncHandler(async (req: Request, res: Response) => {
 
   getMyDonations = asyncHandler(async (req: Request, res: Response) => {
     if (!req.user) {
-      throw new ApiError(HTTP_STATUS.UNAUTHORIZED, "Not authenticated");
+      throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Not authenticated');
     }
 
     const contacts: string[] = [];

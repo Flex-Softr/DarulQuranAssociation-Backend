@@ -1,3 +1,4 @@
+import { escapeRegex } from '../common/utils/regex';
 import { FilterQuery } from 'mongoose';
 import { User, IUser } from './user.model';
 import { hashPassword, comparePassword, compareToken } from '../common/utils/hash';
@@ -214,7 +215,7 @@ export class UserService {
    * Clear refresh token hash (for logout)
    */
   async clearRefreshTokenHash(userId: string): Promise<void> {
-    await User.findByIdAndUpdate(userId, { refreshTokenHash: undefined });
+    await User.findByIdAndUpdate(userId, { $unset: { refreshTokenHash: 1 } });
   }
 
   /**
@@ -292,7 +293,7 @@ export class UserService {
     }
 
     if (searchTerm) {
-      query.email = { $regex: searchTerm, $options: 'i' };
+      query.email = { $regex: escapeRegex(searchTerm), $options: 'i' };
     }
 
     // Get users
