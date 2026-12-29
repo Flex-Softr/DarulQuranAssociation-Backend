@@ -47,6 +47,7 @@ export class DonationController {
     if (typeof data.bank_tran_id === 'string') donation.gatewayTrxId = data.bank_tran_id;
     if (typeof data.card_type === 'string') donation.gatewayMethod = data.card_type;
     await donation.save();
+    void donationService.ensureDonorAccount(donation);
     return true;
   }
 
@@ -86,6 +87,7 @@ export class DonationController {
       donation.gatewayTrxId = result.trxId;
       donation.gatewayMethod = result.method;
       await donation.save();
+      void donationService.ensureDonorAccount(donation);
     } else if (result.state === 'failed') {
       await this.failDonation(tranId);
     }

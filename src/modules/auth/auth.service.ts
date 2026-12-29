@@ -3,6 +3,7 @@ import { comparePassword, hashToken } from '../common/utils/hash';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../common/utils/jwt';
 import { ApiError } from '../common/middleware/error.middleware';
 import { HTTP_STATUS, ROLES } from '../../constants';
+import { isLegacyDonorPassword } from '../common/utils/legacy-donor-password';
 import type { RegisterInput, LoginInput } from './auth.schema';
 
 export class AuthService {
@@ -101,6 +102,13 @@ export class AuthService {
     const isMatch = await comparePassword(password, user.passwordHash);
     if (!isMatch) {
       throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid credentials');
+    }
+
+    if (user.role === ROLES.DONORS && isLegacyDonorPassword(password, user)) {
+      throw new ApiError(
+        HTTP_STATUS.FORBIDDEN,
+        'For your security, set a new password with "Forgot password" before signing in'
+      );
     }
 
     const resolvedIdentifier = user.email || user.phone || identifier;
