@@ -5,6 +5,7 @@ import { pipeline } from 'stream/promises';
 import { Request, Response, NextFunction } from 'express';
 import { config } from '../../config';
 import { logger } from '../common/utils/logger';
+import { convertHeicUpload } from './heic';
 
 /**
  * Durable copy of every uploaded file, kept in MongoDB (GridFS).
@@ -51,13 +52,17 @@ const storeFile = async (absolutePath: string): Promise<void> => {
   }
 };
 
+/** Every file that multer stored for this request */
+export const uploadedFiles = (req: Request): Express.Multer.File[] => [
+  ...(req.file ? [req.file] : []),
+  ...(Array.isArray(req.files) ? req.files : Object.values(req.files ?? {}).flat()),
+];
+
 /** Express middleware: run after multer (and validation), before the controller answers */
 export const persistUploads = async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+  const files = uploadedFiles(req);
+  for (const file of files) await convertHeicUpload(file);
   if (isEnabled()) {
-    const files: Express.Multer.File[] = [
-      ...(req.file ? [req.file] : []),
-      ...(Array.isArray(req.files) ? req.files : Object.values(req.files ?? {}).flat()),
-    ];
     for (const file of files) {
       await storeFile(file.path);
     }

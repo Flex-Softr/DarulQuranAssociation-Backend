@@ -16,7 +16,7 @@ import { sendMemberApplicationStatusEmail } from '../common/utils/email';
 
 export interface MemberApplicationFilters {
   applicationStatus?: 'pending_approval' | 'approved' | 'rejected';
-  paymentStatus?: 'pending' | 'completed' | 'pending_verification' | 'failed';
+  paymentStatus?: 'pending' | 'completed' | 'pending_verification' | 'failed' | 'cancel';
   type?: 'lifetime' | 'donor';
   searchTerm?: string;
 }

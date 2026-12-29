@@ -23,9 +23,6 @@ export const createBlogSchema = z.object({
     .array(z.string().url('Each image must be a valid URL'))
     .optional(),
   fullContent: z.string().min(1, 'Full content is required'),
-}).superRefine((data, ctx) => {
-  // Thumbnail or images can come as files, so they're optional in the schema
-  // The controller will handle file validation
 });
 
 export const updateBlogSchema = z.object({

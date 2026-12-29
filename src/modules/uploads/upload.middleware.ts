@@ -76,18 +76,21 @@ const IMAGE_TYPES: Record<string, string[]> = {
   '.png': ['image/png'],
   '.gif': ['image/gif'],
   '.webp': ['image/webp'],
+  // iPhone photos. Some browsers do not know the type. They are converted to JPEG (see heic.ts).
+  '.heic': ['image/heic', 'image/heif', 'application/octet-stream'],
+  '.heif': ['image/heic', 'image/heif', 'application/octet-stream'],
 };
 
-const fileFilter = makeFilter(IMAGE_TYPES, 'Only JPG, PNG, GIF or WEBP images are allowed');
+const fileFilter = makeFilter(IMAGE_TYPES, 'Only JPG, PNG, GIF, WEBP or HEIC images are allowed');
 
-// Volunteer profile images (supports HEIC/HEIF; some browsers send octet-stream for those)
+// Volunteer profile images (no GIF or WEBP)
 const volunteerProfileImageFilter = makeFilter(
   {
     '.jpg': IMAGE_TYPES['.jpg'],
     '.jpeg': IMAGE_TYPES['.jpeg'],
     '.png': IMAGE_TYPES['.png'],
-    '.heic': ['image/heic', 'image/heif', 'application/octet-stream'],
-    '.heif': ['image/heic', 'image/heif', 'application/octet-stream'],
+    '.heic': IMAGE_TYPES['.heic'],
+    '.heif': IMAGE_TYPES['.heif'],
   },
   'Profile image must be JPEG, JPG, PNG, HEIC, or HEIF format'
 );

@@ -27,13 +27,19 @@ export const createGalleryItemSchema = z.object({
   }
 });
 
+// An edit without a new file sends the stored picture back, as a full address or as a path
+const storedMediaSchema = z.preprocess(
+  (value) => (Array.isArray(value) && value.length === 1 ? value[0] : value),
+  z.string().regex(/^(https?:\/\/|\/)/, 'Media must be a valid URL').optional()
+);
+
 export const updateGalleryItemSchema = z.object({
   title: z
     .string()
     .min(1, 'Title is required')
     .max(255, 'Title must not exceed 255 characters')
     .optional(),
-  media: z.string().url('Media must be a valid URL').optional(),
+  media: storedMediaSchema,
   category: z
     .string()
     .min(1, 'Category is required')

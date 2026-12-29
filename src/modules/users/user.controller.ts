@@ -221,6 +221,8 @@ export class UserController {
     const { currentPassword, newPassword } = req.body;
 
     await userService.changePassword(req.user.id, currentPassword, newPassword);
+    // Sign out other devices, as the same action under /auth does
+    await userService.clearRefreshTokenHash(req.user.id);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,

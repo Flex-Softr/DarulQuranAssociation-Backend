@@ -33,10 +33,12 @@ export const updateHeroImageSchema = z.object({
   title: z
     .string()
     .max(255, 'Title must not exceed 255 characters')
+    .nullable()
     .optional(),
   description: z
     .string()
     .max(1000, 'Description must not exceed 1000 characters')
+    .nullable()
     .optional(),
   order: z
     .coerce.number()

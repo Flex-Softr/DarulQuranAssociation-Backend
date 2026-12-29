@@ -8,20 +8,20 @@ import { ROLES } from '../../constants';
 const staffOnly = [authMiddleware, roleMiddleware(ROLES.ADMIN, ROLES.EDITOR)];
 import { persistUploads } from '../uploads/file-store';
 import { validate } from '../common/middleware/validate.middleware';
-import { createProgramSchema, updateProgramSchema } from './program.schema';
+import { createProgramSchema, listProgramsQuerySchema, updateProgramSchema } from './program.schema';
 import { upload } from '../uploads/upload.middleware';
 
 const router = Router();
 
 // Get all programs (admin)
-router.get('/admin', ...staffOnly, programController.getAllPrograms);
+router.get('/admin', ...staffOnly, validate(listProgramsQuerySchema, 'query'), programController.getAllPrograms);
 // Get program by slug (admin)
 router.get('/admin/slug/:slug', ...staffOnly, programController.getProgramBySlug);
 // Get single program by ID (admin)
 router.get('/admin/:id', ...staffOnly, programController.getProgramById);
 
 // Get all programs (public)
-router.get('/', programController.getAllPrograms);
+router.get('/', validate(listProgramsQuerySchema, 'query'), programController.getAllPrograms);
 
 // Get program by slug (public)
 router.get('/slug/:slug', programController.getProgramBySlug);
@@ -41,7 +41,7 @@ router.post(
     // Accept alias 'image' similar to blogs for flexibility
     { name: 'image', maxCount: 20 },
   ]),
-  validate(createProgramSchema),
+  validate(createProgramSchema, 'body', { clearable: ['area', 'duration'] }),
   persistUploads,
   programController.createProgram
 );
@@ -55,7 +55,7 @@ router.put(
     // Accept alias 'image' similar to blogs for flexibility
     { name: 'image', maxCount: 20 },
   ]),
-  validate(updateProgramSchema),
+  validate(updateProgramSchema, 'body', { clearable: ['area', 'duration'] }),
   persistUploads,
   programController.updateProgram
 );

@@ -32,8 +32,7 @@ export class MemberController {
     const result = await memberService.getMemberApplications(
       {
         applicationStatus: query.status,
-       // paymentStatus: query.paymentStatus as MemberPaymentStatus,
-       paymentStatus: query.paymentStatus !== "cancel" ? query.paymentStatus : undefined,
+        paymentStatus: query.paymentStatus,
         type: query.type,
         searchTerm: query.searchTerm,
       },

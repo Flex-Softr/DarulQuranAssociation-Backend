@@ -1,16 +1,12 @@
 import { Router } from 'express';
-import path from 'path';
-import fs from 'fs';
 import { authMiddleware } from '../common/middleware/auth.middleware';
 import { roleMiddleware } from '../common/middleware/role.middleware';
 import { ROLES } from '../../constants';
 import { uploadSingle, getFileUrl, resolveUploadPath } from './upload.middleware';
 import { ensureFileOnDisk, persistUploads } from './file-store';
 import { asyncHandler } from '../common/middleware/async.handler';
-import { userService } from '../users/user.service';
 import { HTTP_STATUS } from '../../constants';
 import { Request, Response } from 'express';
-import { config } from '../../config';
 
 const router = Router();
 
@@ -35,8 +31,6 @@ router.post(
     }
 
     if (!req.user) {
-      // Delete uploaded file if user not authenticated
-      fs.unlinkSync(req.file.path);
       return res.status(HTTP_STATUS.UNAUTHORIZED).json({
         status: 'error',
         message: 'Not authenticated',

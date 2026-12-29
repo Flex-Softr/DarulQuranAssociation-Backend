@@ -1,12 +1,33 @@
-import { Request, Response, NextFunction } from 'express';
-import fs from 'fs';
-import path from 'path';
+import { Request, Response } from 'express';
 import { programService } from './program.service';
 import { ApiError } from '../common/middleware/error.middleware';
+import { IProgram } from './program.model';
 import { HTTP_STATUS } from '../../constants';
 import { asyncHandler } from '../common/middleware/async.handler';
-import { deleteUploadedFile, getFileUrl } from '../uploads/upload.middleware';
-import { config } from '../../config';
+import { getFileUrl } from '../uploads/upload.middleware';
+import { deleteUnusedFiles } from '../uploads/cleanup';
+import { parseKeepList } from '../uploads/keep-list';
+import { ListProgramsQuery } from './program.schema';
+
+/** What the API shows of a record */
+const presentProgram = (program: IProgram) => ({
+  id: program.id,
+  title: program.title,
+  subtitle: program.subtitle,
+  thumbnail: program.thumbnail,
+  video: program.video,
+  description: program.description,
+  media: program.media,
+  slug: program.slug,
+  area: program.area,
+  duration: program.duration,
+  beneficiary: program.beneficiary,
+  expenseCategory: program.expenseCategory,
+  projectGoalsAndObjectives: program.projectGoalsAndObjectives,
+  activities: program.activities,
+  createdAt: program.createdAt,
+  updatedAt: program.updatedAt,
+});
 
 export class ProgramController {
   /**
@@ -14,18 +35,9 @@ export class ProgramController {
    * GET /api/programs
    * Query params: page, limit, sort, order, search
    */
-  getAllPrograms = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const page = req.query.page ? parseInt(req.query.page as string, 10) : 1;
-    const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 10;
-    const sort = (req.query.sort as string) || 'createdAt';
-    const order = (req.query.order as 'asc' | 'desc') || 'desc';
-    const search = req.query.search as string | undefined;
-
-    const filters = {
-      ...(search && { search }),
-    };
-
-    const result = await programService.getAllPrograms(filters, { page, limit, sort, order });
+  getAllPrograms = asyncHandler(async (req: Request, res: Response) => {
+    const { page, limit, sort, order, search, searchTerm } = req.query as unknown as ListProgramsQuery;
+    const result = await programService.getAllPrograms({ search: search ?? searchTerm }, { page, limit, sort, order });
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -42,38 +54,19 @@ export class ProgramController {
       pagination: result.pagination,
     });
 
- //   console.log(result);
-    
-  });
+});
 
   /**
    * Get single program by ID
    * GET /api/programs/:id
    */
-  getProgramById = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getProgramById = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const program = await programService.getProgramById(id);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      data: {
-        id: program.id,
-        title: program.title,
-        subtitle: program.subtitle,
-        thumbnail: program.thumbnail,
-        video: program.video,
-        description: program.description,
-        media: program.media,
-        slug: program.slug,
-        area: program.area,
-        duration: program.duration,
-        beneficiary: program.beneficiary,
-        expenseCategory: program.expenseCategory,
-        projectGoalsAndObjectives: program.projectGoalsAndObjectives,
-        activities: program.activities,
-        createdAt: program.createdAt,
-        updatedAt: program.updatedAt,
-      },
+      data: presentProgram(program),
     });
   });
 
@@ -81,30 +74,13 @@ export class ProgramController {
    * Get single program by slug
    * GET /api/programs/slug/:slug
    */
-  getProgramBySlug = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getProgramBySlug = asyncHandler(async (req: Request, res: Response) => {
     const { slug } = req.params;
     const program = await programService.getProgramBySlug(slug);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      data: {
-        id: program.id,
-        title: program.title,
-        subtitle: program.subtitle,
-        thumbnail: program.thumbnail,
-        video: program.video,
-        description: program.description,
-        media: program.media,
-        slug: program.slug,
-        area: program.area,
-        duration: program.duration,
-        beneficiary: program.beneficiary,
-        expenseCategory: program.expenseCategory,
-        projectGoalsAndObjectives: program.projectGoalsAndObjectives,
-        activities: program.activities,
-        createdAt: program.createdAt,
-        updatedAt: program.updatedAt,
-      },
+      data: presentProgram(program),
     });
   });
 
@@ -112,7 +88,7 @@ export class ProgramController {
    * Create new program
    * POST /api/programs
    */
-  createProgram = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  createProgram = asyncHandler(async (req: Request, res: Response) => {
     const {
       title,
       subtitle,
@@ -169,24 +145,7 @@ export class ProgramController {
 
     res.status(HTTP_STATUS.CREATED).json({
       success: true,
-      data: {
-        id: program.id,
-        title: program.title,
-        subtitle: program.subtitle,
-        thumbnail: program.thumbnail,
-        video: program.video,
-        description: program.description,
-        media: program.media,
-        slug: program.slug,
-        area: program.area,
-        duration: program.duration,
-        beneficiary: program.beneficiary,
-        expenseCategory: program.expenseCategory,
-        projectGoalsAndObjectives: program.projectGoalsAndObjectives,
-        activities: program.activities,
-        createdAt: program.createdAt,
-        updatedAt: program.updatedAt,
-      },
+      data: presentProgram(program),
     });
   });
 
@@ -194,7 +153,7 @@ export class ProgramController {
    * Update program
    * PUT /api/programs/:id
    */
-  updateProgram = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  updateProgram = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const {
       title,
@@ -213,8 +172,7 @@ export class ProgramController {
 
     const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
 
-    // Fetch existing to allow conditional updates
-    const existingProgram = await programService.getProgramById(id);
+    const previous = await programService.getProgramById(id);
 
     const updates: {
       title?: string;
@@ -231,12 +189,6 @@ export class ProgramController {
       projectGoalsAndObjectives?: string[];
       activities?: string[];
     } = {};
-
-    // Normalize a URL to '/uploads/...' if it contains that segment
-    const toUploadsPath = (url: string): string => {
-      const idx = url.indexOf('/uploads/');
-      return idx >= 0 ? url.slice(idx) : url;
-    };
 
     if (title) updates.title = title;
     if (subtitle) updates.subtitle = subtitle;
@@ -256,26 +208,8 @@ export class ProgramController {
     }
     // If a string (URL) is provided in body, keep existing (no change) to match blog behavior
 
-    // Media handling to mirror blog PUT:
-    // - Keep-list comes from 'existingMedia' (array or stringified JSON)
-    // - New uploads may arrive as 'media' or alias 'image'
-    let mediaToKeep: string[] = [];
-
-    if (Array.isArray(existingMedia)) {
-      mediaToKeep = existingMedia.filter((u) => typeof u === 'string' && u.trim() !== '');
-    } else if (typeof existingMedia === 'string') {
-      try {
-        const arr = JSON.parse(existingMedia);
-        if (Array.isArray(arr)) {
-          mediaToKeep = arr.filter((u) => typeof u === 'string' && u.trim() !== '');
-        }
-      } catch {
-        // ignore malformed JSON
-      }
-    }
-
-    // Normalize kept URLs to '/uploads/...'
-    mediaToKeep = mediaToKeep.map((u) => toUploadsPath(u));
+    // The final list is the stored images the editor kept, then the new uploads
+    const mediaToKeep = parseKeepList(existingMedia, 'existingMedia');
 
     // Collect new uploaded files (accept both 'media' and alias 'image')
     const uploadedMedia = (files?.media ?? []) as Express.Multer.File[];
@@ -289,27 +223,11 @@ export class ProgramController {
     }
 
     const program = await programService.updateProgram(id, updates);
+    deleteUnusedFiles([previous.thumbnail, ...previous.media], [program.thumbnail, ...program.media]);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      data: {
-        id: program.id,
-        title: program.title,
-        subtitle: program.subtitle,
-        thumbnail: program.thumbnail,
-        video: program.video,
-        description: program.description,
-        media: program.media,
-        slug: program.slug,
-        area: program.area,
-        duration: program.duration,
-        beneficiary: program.beneficiary,
-        expenseCategory: program.expenseCategory,
-        projectGoalsAndObjectives: program.projectGoalsAndObjectives,
-        activities: program.activities,
-        createdAt: program.createdAt,
-        updatedAt: program.updatedAt,
-      },
+      data: presentProgram(program),
     });
   });
 
@@ -317,17 +235,11 @@ export class ProgramController {
    * Delete program
    * DELETE /api/programs/:id
    */
-  deleteProgram = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  deleteProgram = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
 
-    // Get program to delete associated files
-    const program = await programService.getProgramById(id);
-
-    // Delete associated files (only inside the uploads folder)
-    deleteUploadedFile(program.thumbnail);
-    (program.media || []).forEach((mediaUrl) => deleteUploadedFile(mediaUrl));
-
-    await programService.deleteProgram(id);
+    const program = await programService.deleteProgram(id);
+    deleteUnusedFiles([program.thumbnail, ...program.media]);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,

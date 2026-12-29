@@ -46,7 +46,7 @@ router.put(
     { name: 'image', maxCount: 1 },
     { name: 'media', maxCount: 1 },
   ]),
-  validate(updateHeroImageSchema),
+  validate(updateHeroImageSchema, 'body', { clearable: ['title', 'description'] }),
   persistUploads,
   heroImageController.updateHeroImage
 );

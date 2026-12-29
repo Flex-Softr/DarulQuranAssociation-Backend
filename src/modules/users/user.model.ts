@@ -110,10 +110,7 @@ const userSchema = new Schema<IUser>(
   }
 );
 
-// Indexes for faster queries
-userSchema.index({ email: 1 }, { sparse: true });
-userSchema.index({ phone: 1 }, { sparse: true });
-userSchema.index({ isDeleted: 1 });
+// email and phone already have unique indexes from their field definitions; a second one on the same field fails
 userSchema.index({ role: 1 });
 
 // Use mongoose-unique-validator for better duplicate key error messages
