@@ -16,6 +16,9 @@ const envSchema = z.object({
   REFRESH_TOKEN_EXPIRES: z.string().default('7d'),
   CORS_ORIGIN: z.string().default('*'),
   UPLOAD_DIR: z.string().default('./uploads'),
+  // Keep a copy of uploads in MongoDB so that a deploy without a volume does not lose them
+  UPLOAD_DB_BACKUP: z.enum(['true', 'false']).default('true'),
+  UPLOAD_DB_MAX_MB: z.string().regex(/^\d+$/).transform(Number).default('300'),
   SALT_ROUNDS: z.string().regex(/^\d+$/).transform(Number).default('12'),
   BACKEND_URL: z.string().url('BACKEND_URL must be a valid URL').optional(),
   BASE_URL: z.string().url('BASE_URL must be a valid URL').optional(),
@@ -81,6 +84,8 @@ export const config = {
   contactEmail: parseResult.data.CONTACT_EMAIL || parseResult.data.SMTP_EMAIL,
   upload: {
     dir: parseResult.data.UPLOAD_DIR,
+    dbBackup: parseResult.data.UPLOAD_DB_BACKUP === 'true',
+    dbMaxBytes: parseResult.data.UPLOAD_DB_MAX_MB * 1024 * 1024,
     ...(parseResult.data.BACKEND_URL && { backendUrl: parseResult.data.BACKEND_URL }),
   },
   bcrypt: {

@@ -4,6 +4,7 @@ import { authMiddleware } from '../common/middleware/auth.middleware';
 import { roleMiddleware } from '../common/middleware/role.middleware';
 import { ROLES } from '../../constants';
 import { publicFormLimiter } from '../common/middleware/rate-limit.middleware';
+import { persistUploads } from '../uploads/file-store';
 import { validate } from '../common/middleware/validate.middleware';
 import {
   createVolunteerSchema,
@@ -20,6 +21,7 @@ router.post(
   publicFormLimiter,
   uploadVolunteerProfileImage.single('profileImage'),
   validate(createVolunteerSchema),
+  persistUploads,
   volunteerController.createVolunteerApplication
 );
 

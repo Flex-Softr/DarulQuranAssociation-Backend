@@ -180,7 +180,7 @@ export class BlogController {
     const uploadedUrls = allNewFiles.map((file) => getFileUrl(file.filename));
 
     // Final images per contract
-    if (imagesToKeep.length > 0 || uploadedUrls.length > 0) {
+    if (existingImages !== undefined || uploadedUrls.length > 0) {
       updates.images = [...imagesToKeep, ...uploadedUrls];
     }
 

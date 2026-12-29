@@ -284,7 +284,7 @@ export class ProgramController {
     const uploadedUrls = allNewFiles.map((file) => getFileUrl(file.filename));
 
     // Apply final media list only if any signal is provided
-    if (mediaToKeep.length > 0 || uploadedUrls.length > 0) {
+    if (existingMedia !== undefined || uploadedUrls.length > 0) {
       updates.media = [...mediaToKeep, ...uploadedUrls];
     }
 

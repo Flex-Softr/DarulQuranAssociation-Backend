@@ -7,6 +7,7 @@ import { Request } from 'express';
 import { config } from '../../config';
 import { ApiError } from '../common/middleware/error.middleware';
 import { HTTP_STATUS } from '../../constants';
+import { removeStoredFile } from './file-store';
 
 // Ensure upload directory exists
 const uploadDir = path.resolve(process.cwd(), config.upload.dir);
@@ -190,7 +191,9 @@ export const deleteUploadedFile = (fileUrl: string | undefined | null, baseDir: 
   // Only touch files we serve ourselves
   if (!fileUrl || !/\/(api\/(v1\/)?)?uploads\/|\/members\/documents\//.test(fileUrl)) return;
   const full = resolveUploadPath(fileUrl, baseDir);
-  if (!full || !fs.existsSync(full)) return;
+  if (!full) return;
+  void removeStoredFile(full);
+  if (!fs.existsSync(full)) return;
   fs.unlink(full, (err) => {
     if (err) {
       // eslint-disable-next-line no-console

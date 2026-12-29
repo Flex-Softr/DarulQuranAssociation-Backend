@@ -1,6 +1,7 @@
 import app from './app';
 import { connectDB } from './db';
 import { config } from './config';
+import { backfillStoredFiles } from './modules/uploads/file-store';
 import { logger } from './modules/common/utils/logger';
 
 let isShuttingDown = false;
@@ -31,6 +32,8 @@ const startServer = async (): Promise<void> => {
       logger.info(`📝 API available at http://localhost:${config.port}/api/v1`);
       logger.info(`🏥 Health check: http://localhost:${config.port}/health`);
     });
+
+    void backfillStoredFiles();
 
     const gracefulShutdown = (signal: string): void => {
       if (isShuttingDown) {
