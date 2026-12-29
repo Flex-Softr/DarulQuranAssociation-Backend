@@ -167,11 +167,10 @@ export class DonationCategoryService {
     if (input.slug !== undefined) updateData.slug = input.slug;
     if (input.expenseCategory !== undefined) updateData.expenseCategory = input.expenseCategory;
     if (input.thumbnail !== undefined) updateData.thumbnail = input.thumbnail;
-    if (input.daily !== undefined) updateData.daily = input.daily && input.daily.length > 0 ? input.daily : undefined;
-    if (input.monthly !== undefined)
-      updateData.monthly = input.monthly && input.monthly.length > 0 ? input.monthly : undefined;
-    if (input.amount !== undefined)
-      updateData.amount = input.amount && input.amount.length > 0 ? input.amount : undefined;
+    // An empty list has to be written as such: Mongoose skips undefined, so the old amounts would stay
+    if (input.daily !== undefined) updateData.daily = input.daily ?? [];
+    if (input.monthly !== undefined) updateData.monthly = input.monthly ?? [];
+    if (input.amount !== undefined) updateData.amount = input.amount ?? [];
     if (input.formTitle !== undefined) updateData.formTitle = input.formTitle;
     if (input.formDescription !== undefined) updateData.formDescription = input.formDescription;
 
