@@ -18,6 +18,12 @@ router.post("/payment/success", donationController.sslSuccess);
 router.post("/payment/fail", donationController.sslFail);
 router.post("/payment/cancel", donationController.sslCancel);
 router.post("/payment/ipn", donationController.sslIpn);
+
+// PayStation: browser return + server-to-server IPN
+router.get('/payment/paystation/callback', donationController.payStationCallback);
+router.post('/payment/paystation/callback', donationController.payStationCallback);
+router.post('/payment/paystation/ipn', donationController.payStationIpn);
+
 // All admin routes require authentication
 router.use(authMiddleware);
 

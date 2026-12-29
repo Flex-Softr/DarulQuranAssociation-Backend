@@ -97,83 +97,27 @@ export const sendEmail = async (options: EmailOptions): Promise<void> => {
 };
 
 /**
- * Send password email to new user
+ * Tell a first-time donor about their account. Contains no password, only the reset page.
  */
-export const sendPasswordEmail = async (
-  email: string,
-  password: string,
-  fullName?: string
-): Promise<void> => {
-  const subject = 'Welcome to DarulQuran - Your Account Credentials';
-  const html = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="utf-8">
-      <style>
-        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-        .header { background-color: #4CAF50; color: white; padding: 20px; text-align: center; }
-        .content { padding: 20px; background-color: #f9f9f9; }
-        .password-box { background-color: #fff; border: 2px solid #4CAF50; padding: 15px; margin: 20px 0; text-align: center; font-size: 18px; font-weight: bold; }
-        .footer { text-align: center; padding: 20px; color: #666; font-size: 12px; }
-      </style>
-    </head>
-    <body>
-      <div class="container">
-        <div class="header">
-          <h1>Welcome to DarulQuran</h1>
-        </div>
-        <div class="content">
-          <p>Dear ${escapeHtml(fullName || 'User')},</p>
-          <p>Thank you for your donation! An account has been created for you.</p>
-          <p>Your login credentials are:</p>
-          <div class="password-box">
-            Email: ${escapeHtml(email)}<br>
-            Password: ${escapeHtml(password)}
-          </div>
-          <p><strong>Please change your password after logging in for security.</strong></p>
-          <p>You can now log in to your account to track your donations and manage your profile.</p>
-          <p>If you have any questions, please contact our support team.</p>
-          <p>Best regards,<br>DarulQuran Team</p>
-        </div>
-        <div class="footer">
-          <p>This is an automated email. Please do not reply to this message.</p>
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
-
-  const text = `
-Welcome to DarulQuran
-
-Dear ${fullName || 'User'},
-
-Thank you for your donation! An account has been created for you.
-
-Your login credentials are:
-Email: ${email}
-Password: ${password}
-
-Please change your password after logging in for security.
-
-You can now log in to your account to track your donations and manage your profile.
-
-If you have any questions, please contact our support team.
-
-Best regards,
-DarulQuran Team
-
----
-This is an automated email. Please do not reply to this message.
-  `;
-
+export const sendDonorWelcomeEmail = async (email: string, fullName: string): Promise<void> => {
+  const url = `${config.urls.frontend}/forgot-password`;
   await sendEmail({
     to: email,
-    subject,
-    html,
-    text,
+    subject: 'Thank you for your donation - Darul Quran Welfare Association',
+    html: `
+      <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px;">
+        <p>Dear ${escapeHtml(fullName)},</p>
+        <p>Thank you for your donation. We created an account for this email address so you can see your donations.</p>
+        <p>To use it, set a password here: <a href="${escapeHtml(url)}">${escapeHtml(url)}</a></p>
+        <p>Darul Quran Welfare Association</p>
+      </div>`,
+    text: `Dear ${fullName},
+
+Thank you for your donation. We created an account for this email address so you can see your donations.
+
+To use it, set a password here: ${url}
+
+Darul Quran Welfare Association`,
   });
 };
 

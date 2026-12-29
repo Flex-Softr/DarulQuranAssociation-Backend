@@ -26,9 +26,15 @@ const envSchema = z.object({
   SMTP_PORT: z.string().regex(/^\d+$/).transform(Number).default('587').optional(),
   SMTP_EMAIL: z.string().email('SMTP_EMAIL must be a valid email').optional(),
   SMTP_PASSWORD: z.string().optional(),
-  SSLCOMMERZ_STORE_ID: z.string().min(1, 'SSLCOMMERZ_STORE_ID is required'),
-  SSLCOMMERZ_STORE_PASSWORD: z.string().min(1, 'SSLCOMMERZ_STORE_PASSWORD is required'),
+  // Optional: gateways are normally set up in the dashboard (Payment Gateways)
+  SSLCOMMERZ_STORE_ID: z.string().optional(),
+  SSLCOMMERZ_STORE_PASSWORD: z.string().optional(),
   SSLCOMMERZ_IS_LIVE: z.enum(['true', 'false']).default('false'),
+  // Encrypts gateway passwords in the database. Defaults to JWT_ACCESS_SECRET.
+  PAYMENT_ENCRYPTION_KEY: z
+    .string()
+    .optional()
+    .refine((v) => !v || v.length >= 32, 'PAYMENT_ENCRYPTION_KEY must be at least 32 characters'),
   MEMBER_PAYMENT_SESSION_TTL_HOURS: z
     .string()
     .regex(/^\d+$/)
@@ -52,7 +58,6 @@ if (!parseResult.success) {
 }
 
 const sslIsLive = parseResult.data.SSLCOMMERZ_IS_LIVE === 'true';
-const sslBaseUrl = sslIsLive ? 'https://securepay.sslcommerz.com' : 'https://sandbox.sslcommerz.com';
 const memberDocTypes = parseResult.data.MEMBER_PAYMENT_DOC_ALLOWED_TYPES.split(',')
   .map((ext) => ext.trim().toLowerCase())
   .filter((ext) => ext.length > 0);
@@ -96,11 +101,8 @@ export const config = {
     storeId: parseResult.data.SSLCOMMERZ_STORE_ID,
     storePassword: parseResult.data.SSLCOMMERZ_STORE_PASSWORD,
     isLive: sslIsLive,
-    endpoints: {
-      initiate: `${sslBaseUrl}/gwprocess/v4/api.php`,
-      validate: `${sslBaseUrl}/validator/api/validationserverAPI.php`,
-    },
   },
+  paymentEncryptionKey: parseResult.data.PAYMENT_ENCRYPTION_KEY || parseResult.data.JWT_ACCESS_SECRET,
   memberApplication: {
     sessionTtlHours: parseResult.data.MEMBER_PAYMENT_SESSION_TTL_HOURS,
     documentUpload: {

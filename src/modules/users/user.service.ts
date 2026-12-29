@@ -318,6 +318,7 @@ export class UserService {
           const donations = await Donation.find({
             contact,
             status: DONATION_STATUS.COMPLETED,
+            isTest: { $ne: true },
           }).select('amount');
 
           totalDonate = donations.reduce((sum, donation) => sum + donation.amount, 0);
