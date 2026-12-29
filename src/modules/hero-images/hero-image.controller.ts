@@ -1,12 +1,24 @@
-import { Request, Response, NextFunction } from 'express';
-import fs from 'fs';
-import path from 'path';
+import { Request, Response } from 'express';
 import { heroImageService } from './hero-image.service';
 import { ApiError } from '../common/middleware/error.middleware';
+import { IHeroImage } from './hero-image.model';
 import { HTTP_STATUS } from '../../constants';
 import { asyncHandler } from '../common/middleware/async.handler';
-import { deleteUploadedFile, getFileUrl } from '../uploads/upload.middleware';
-import { config } from '../../config';
+import { getFileUrl } from '../uploads/upload.middleware';
+import { deleteUnusedFiles } from '../uploads/cleanup';
+import { uploadedFiles } from '../uploads/file-store';
+
+/** What the API shows of a record */
+const presentHeroImage = (heroImage: IHeroImage) => ({
+  id: heroImage.id,
+  image: heroImage.image,
+  title: heroImage.title,
+  description: heroImage.description,
+  order: heroImage.order,
+  isActive: heroImage.isActive,
+  createdAt: heroImage.createdAt,
+  updatedAt: heroImage.updatedAt,
+});
 
 export class HeroImageController {
   /**
@@ -14,23 +26,14 @@ export class HeroImageController {
    * GET /api/hero-images
    * Query params: ?isActive=true
    */
-  getAllHeroImages = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getAllHeroImages = asyncHandler(async (req: Request, res: Response) => {
     const isActive = req.query.isActive === 'true' ? true : req.query.isActive === 'false' ? false : undefined;
 
     const heroImages = await heroImageService.getAllHeroImages(isActive);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      data: heroImages.map((item) => ({
-        id: item.id,
-        image: item.image,
-        title: item.title,
-        description: item.description,
-        order: item.order,
-        isActive: item.isActive,
-        createdAt: item.createdAt,
-        updatedAt: item.updatedAt,
-      })),
+      data: heroImages.map(presentHeroImage),
     });
   });
 
@@ -38,22 +41,13 @@ export class HeroImageController {
    * Get single hero image
    * GET /api/hero-images/:id
    */
-  getHeroImageById = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getHeroImageById = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const heroImage = await heroImageService.getHeroImageById(id);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      data: {
-        id: heroImage.id,
-        image: heroImage.image,
-        title: heroImage.title,
-        description: heroImage.description,
-        order: heroImage.order,
-        isActive: heroImage.isActive,
-        createdAt: heroImage.createdAt,
-        updatedAt: heroImage.updatedAt,
-      },
+      data: presentHeroImage(heroImage),
     });
   });
 
@@ -61,11 +55,9 @@ export class HeroImageController {
    * Create new hero image
    * POST /api/hero-images
    */
-  createHeroImage = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  createHeroImage = asyncHandler(async (req: Request, res: Response) => {
     const { title, description, order, isActive } = req.body;
-    const filesAny: any = (req as any).files;
-    const file: Express.Multer.File | undefined =
-      (req as any).file || filesAny?.image?.[0] || filesAny?.media?.[0];
+    const [file] = uploadedFiles(req);
 
     if (!file) {
       throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Image file is required');
@@ -83,16 +75,7 @@ export class HeroImageController {
 
     res.status(HTTP_STATUS.CREATED).json({
       success: true,
-      data: {
-        id: heroImage.id,
-        image: heroImage.image,
-        title: heroImage.title,
-        description: heroImage.description,
-        order: heroImage.order,
-        isActive: heroImage.isActive,
-        createdAt: heroImage.createdAt,
-        updatedAt: heroImage.updatedAt,
-      },
+      data: presentHeroImage(heroImage),
       message: 'Hero image created successfully',
     });
   });
@@ -101,49 +84,36 @@ export class HeroImageController {
    * Update hero image
    * PUT /api/hero-images/:id
    */
-  updateHeroImage = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  updateHeroImage = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const { title, description, order, isActive } = req.body;
-    const filesAny: any = (req as any).files;
-    const file: Express.Multer.File | undefined =
-      (req as any).file || filesAny?.image?.[0] || filesAny?.media?.[0];
+    const [file] = uploadedFiles(req);
 
-    // Get existing hero image to delete old file if new one is uploaded
-    const existingHeroImage = await heroImageService.getHeroImageById(id);
+    const previous = await heroImageService.getHeroImageById(id);
 
     const updates: {
       image?: string;
-      title?: string;
-      description?: string;
+      title?: string | null;
+      description?: string | null;
       order?: number;
       isActive?: boolean;
     } = {};
 
     if (file) {
-      // Delete old image file
-      deleteUploadedFile(existingHeroImage.image);
       updates.image = getFileUrl(file.filename);
     }
 
-    if (title !== undefined) updates.title = title || undefined;
-    if (description !== undefined) updates.description = description || undefined;
+    if (title !== undefined) updates.title = title || null;
+    if (description !== undefined) updates.description = description || null;
     if (order !== undefined) updates.order = parseInt(order, 10);
     if (isActive !== undefined) updates.isActive = isActive === 'true' || isActive === true;
 
     const heroImage = await heroImageService.updateHeroImage(id, updates);
+    deleteUnusedFiles([previous.image], [heroImage.image]);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      data: {
-        id: heroImage.id,
-        image: heroImage.image,
-        title: heroImage.title,
-        description: heroImage.description,
-        order: heroImage.order,
-        isActive: heroImage.isActive,
-        createdAt: heroImage.createdAt,
-        updatedAt: heroImage.updatedAt,
-      },
+      data: presentHeroImage(heroImage),
       message: 'Hero image updated successfully',
     });
   });
@@ -152,16 +122,11 @@ export class HeroImageController {
    * Delete hero image
    * DELETE /api/hero-images/:id
    */
-  deleteHeroImage = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  deleteHeroImage = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
 
-    // Get hero image to delete associated file
-    const heroImage = await heroImageService.getHeroImageById(id);
-
-    // Delete the image file
-    deleteUploadedFile(heroImage.image);
-
-    await heroImageService.deleteHeroImage(id);
+    const heroImage = await heroImageService.deleteHeroImage(id);
+    deleteUnusedFiles([heroImage.image]);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,

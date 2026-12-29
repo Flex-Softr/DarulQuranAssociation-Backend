@@ -123,8 +123,6 @@ const donationCategorySchema = new Schema<IDonationCategory>(
   }
 );
 
-// Index for faster slug lookups
-donationCategorySchema.index({ slug: 1 });
 
 // Validation: At least one of daily, monthly, or amount must be provided
 donationCategorySchema.pre('save', function (next) {

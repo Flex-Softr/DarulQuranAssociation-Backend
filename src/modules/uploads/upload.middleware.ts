@@ -7,6 +7,7 @@ import { Request } from 'express';
 import { config } from '../../config';
 import { ApiError } from '../common/middleware/error.middleware';
 import { HTTP_STATUS } from '../../constants';
+import { removeStoredFile } from './file-store';
 
 // Ensure upload directory exists
 const uploadDir = path.resolve(process.cwd(), config.upload.dir);
@@ -75,18 +76,21 @@ const IMAGE_TYPES: Record<string, string[]> = {
   '.png': ['image/png'],
   '.gif': ['image/gif'],
   '.webp': ['image/webp'],
+  // iPhone photos. Some browsers do not know the type. They are converted to JPEG (see heic.ts).
+  '.heic': ['image/heic', 'image/heif', 'application/octet-stream'],
+  '.heif': ['image/heic', 'image/heif', 'application/octet-stream'],
 };
 
-const fileFilter = makeFilter(IMAGE_TYPES, 'Only JPG, PNG, GIF or WEBP images are allowed');
+const fileFilter = makeFilter(IMAGE_TYPES, 'Only JPG, PNG, GIF, WEBP or HEIC images are allowed');
 
-// Volunteer profile images (supports HEIC/HEIF; some browsers send octet-stream for those)
+// Volunteer profile images (no GIF or WEBP)
 const volunteerProfileImageFilter = makeFilter(
   {
     '.jpg': IMAGE_TYPES['.jpg'],
     '.jpeg': IMAGE_TYPES['.jpeg'],
     '.png': IMAGE_TYPES['.png'],
-    '.heic': ['image/heic', 'image/heif', 'application/octet-stream'],
-    '.heif': ['image/heic', 'image/heif', 'application/octet-stream'],
+    '.heic': IMAGE_TYPES['.heic'],
+    '.heif': IMAGE_TYPES['.heif'],
   },
   'Profile image must be JPEG, JPG, PNG, HEIC, or HEIF format'
 );
@@ -190,7 +194,9 @@ export const deleteUploadedFile = (fileUrl: string | undefined | null, baseDir: 
   // Only touch files we serve ourselves
   if (!fileUrl || !/\/(api\/(v1\/)?)?uploads\/|\/members\/documents\//.test(fileUrl)) return;
   const full = resolveUploadPath(fileUrl, baseDir);
-  if (!full || !fs.existsSync(full)) return;
+  if (!full) return;
+  void removeStoredFile(full);
+  if (!fs.existsSync(full)) return;
   fs.unlink(full, (err) => {
     if (err) {
       // eslint-disable-next-line no-console

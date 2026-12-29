@@ -113,6 +113,11 @@ export class GalleryCategoryService {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Category not found');
     }
 
+    // Items name their category by title, so they follow a rename
+    if (updatedCategory.title !== category.title) {
+      await GalleryItem.updateMany({ category: category.title }, { category: updatedCategory.title });
+    }
+
     return updatedCategory;
   }
 

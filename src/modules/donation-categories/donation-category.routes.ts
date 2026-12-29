@@ -6,6 +6,7 @@ import { ROLES } from '../../constants';
 
 // Content management is limited to admins and editors
 const staffOnly = [authMiddleware, roleMiddleware(ROLES.ADMIN, ROLES.EDITOR)];
+import { persistUploads } from '../uploads/file-store';
 import { validate } from '../common/middleware/validate.middleware';
 import { createDonationCategorySchema, updateDonationCategorySchema } from './donation-category.schema';
 import { upload } from '../uploads/upload.middleware';
@@ -40,6 +41,7 @@ router.post(
     { name: 'image', maxCount: 1 },
   ]),
   validate(createDonationCategorySchema),
+  persistUploads,
   donationCategoryController.createDonationCategory
 );
 
@@ -52,6 +54,7 @@ router.put(
     { name: 'image', maxCount: 1 },
   ]),
   validate(updateDonationCategorySchema),
+  persistUploads,
   donationCategoryController.updateDonationCategory
 );
 

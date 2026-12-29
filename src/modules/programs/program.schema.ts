@@ -5,18 +5,6 @@ import { z } from 'zod';
  */
 
 /**
- * Generate URL-friendly slug from string
- */
-export const generateSlug = (text: string): string => {
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '') // Remove special characters
-    .replace(/[\s_-]+/g, '-') // Replace spaces, underscores, multiple hyphens with single hyphen
-    .replace(/^-+|-+$/g, ''); // Remove leading/trailing hyphens
-};
-
-/**
  * Custom Zod schema for URLs or relative paths
  * Accepts both full URLs (http://, https://) and relative paths (starting with /)
  */
@@ -107,6 +95,17 @@ export const updateProgramSchema = z.object({
   activities: z.array(z.string()).optional(),
 });
 
+// Wrong values fall back to the default, as they did before, instead of breaking the list
+export const listProgramsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).catch(1),
+  limit: z.coerce.number().int().min(1).max(100).catch(10),
+  sort: z.enum(['createdAt', 'updatedAt', 'title']).catch('createdAt'),
+  order: z.enum(['asc', 'desc']).catch('desc'),
+  search: z.string().trim().max(200).optional().catch(undefined),
+  searchTerm: z.string().trim().max(200).optional().catch(undefined),
+});
+
+export type ListProgramsQuery = z.infer<typeof listProgramsQuerySchema>;
 export type CreateProgramInput = z.infer<typeof createProgramSchema>;
 export type UpdateProgramInput = z.infer<typeof updateProgramSchema>;
 

@@ -1,15 +1,12 @@
 import { Router } from 'express';
-import path from 'path';
-import fs from 'fs';
 import { authMiddleware } from '../common/middleware/auth.middleware';
 import { roleMiddleware } from '../common/middleware/role.middleware';
 import { ROLES } from '../../constants';
 import { uploadSingle, getFileUrl, resolveUploadPath } from './upload.middleware';
+import { ensureFileOnDisk, persistUploads } from './file-store';
 import { asyncHandler } from '../common/middleware/async.handler';
-import { userService } from '../users/user.service';
 import { HTTP_STATUS } from '../../constants';
 import { Request, Response } from 'express';
-import { config } from '../../config';
 
 const router = Router();
 
@@ -24,6 +21,7 @@ router.post(
   authMiddleware,
   roleMiddleware(ROLES.ADMIN, ROLES.EDITOR),
   uploadSingle('avatar'),
+  persistUploads,
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.file) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
@@ -33,8 +31,6 @@ router.post(
     }
 
     if (!req.user) {
-      // Delete uploaded file if user not authenticated
-      fs.unlinkSync(req.file.path);
       return res.status(HTTP_STATUS.UNAUTHORIZED).json({
         status: 'error',
         message: 'Not authenticated',
@@ -68,6 +64,7 @@ router.post(
   authMiddleware,
   roleMiddleware(ROLES.ADMIN, ROLES.EDITOR),
   uploadSingle('image'),
+  persistUploads,
   asyncHandler(async (req: Request, res: Response) => {
     if (!req.file) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
@@ -93,7 +90,7 @@ router.post(
  * GET /api/uploads/:filename
  * Serves files from uploads directory
  */
-router.get('/:filename', (req: Request, res: Response) => {
+router.get('/:filename', asyncHandler(async (req: Request, res: Response) => {
   const filePath = resolveUploadPath(req.params.filename);
 
   // Security: Prevent directory traversal and access to the private folder
@@ -104,8 +101,8 @@ router.get('/:filename', (req: Request, res: Response) => {
     });
   }
 
-  // Check if file exists
-  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+  // Check if file exists (restores it from the database copy after a deploy)
+  if (!(await ensureFileOnDisk(filePath))) {
     return res.status(HTTP_STATUS.NOT_FOUND).json({
       status: 'error',
       message: 'File not found',
@@ -115,8 +112,8 @@ router.get('/:filename', (req: Request, res: Response) => {
   // Serve as a plain download-safe file: no sniffing, no scripts
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
-  res.sendFile(filePath);
-});
+  return res.sendFile(filePath);
+}));
 
 export default router;
 

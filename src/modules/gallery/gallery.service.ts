@@ -75,11 +75,12 @@ export class GalleryService {
   /**
    * Delete gallery item
    */
-  async deleteGalleryItem(id: string): Promise<void> {
+  async deleteGalleryItem(id: string): Promise<IGalleryItem> {
     const galleryItem = await GalleryItem.findByIdAndDelete(id);
     if (!galleryItem) {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Gallery item not found');
     }
+    return galleryItem;
   }
 }
 

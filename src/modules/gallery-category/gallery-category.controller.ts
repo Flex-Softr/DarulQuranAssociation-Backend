@@ -9,9 +9,9 @@ export class GalleryCategoryController {
    * GET /api/v1/gallery-category
    */
   getAllGalleryCategories = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    const page = req.query.page ? parseInt(req.query.page as string) : 1;
-    const limit = req.query.limit ? parseInt(req.query.limit as string) : 10;
-    const searchTerm = req.query.searchTerm as string | undefined;
+    const page = Math.max(1, parseInt(String(req.query.page), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit), 10) || 10));
+    const searchTerm = typeof req.query.searchTerm === 'string' ? req.query.searchTerm : undefined;
 
     const result = await galleryCategoryService.getAllGalleryCategories({
       page,

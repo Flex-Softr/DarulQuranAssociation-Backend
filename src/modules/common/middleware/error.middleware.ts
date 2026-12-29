@@ -31,9 +31,11 @@ export const errorMiddleware = (
   next: NextFunction
 ): void => {
   // Log error for debugging (expected 4xx ApiErrors without stack to keep logs readable)
-  const isClientError = err instanceof ApiError && err.statusCode < 500;
+  const statusCode = err instanceof ApiError ? err.statusCode : (err as { status?: number }).status;
+  const isClientError =
+    err instanceof ZodError || err instanceof mongoose.Error.CastError || (statusCode !== undefined && statusCode < 500);
   if (isClientError) {
-    logger.warn(`${req.method} ${req.path} -> ${(err as ApiError).statusCode} ${err.message}`);
+    logger.warn(`${req.method} ${req.path} -> ${statusCode ?? ''} ${err.message}`);
   } else {
     logger.error('Error occurred:', {
       message: err.message,
@@ -102,8 +104,37 @@ export const errorMiddleware = (
     return;
   }
 
-  // Handle Mongoose duplicate key errors
-  if (err instanceof mongoose.Error && (err as any).code === 11000) {
+  // An id that cannot exist, or a value of the wrong type
+  if (err instanceof mongoose.Error.CastError) {
+    const isId = err.path === '_id';
+    res.status(isId ? HTTP_STATUS.NOT_FOUND : HTTP_STATUS.BAD_REQUEST).json({
+      success: false,
+      message: isId ? 'Not found' : `Invalid value for ${err.path}`,
+    });
+    return;
+  }
+
+  // Errors Express raises for a bad request: broken JSON, too large a body, a malformed address
+  const { status, expose, type } = err as Error & { status?: number; expose?: boolean; type?: string };
+  if (status && status >= 400 && status < 500 && (expose || err instanceof URIError)) {
+    const message =
+      type === 'entity.parse.failed' ? 'Request body is not valid JSON' : status === 413 ? 'Request is too large' : 'Bad request';
+    res.status(status).json({ success: false, message });
+    return;
+  }
+
+  // Handle upload errors (file too large, too many files, unexpected field)
+  if (err.name === 'MulterError') {
+    const tooLarge = (err as any).code === 'LIMIT_FILE_SIZE';
+    res.status(tooLarge ? 413 : HTTP_STATUS.BAD_REQUEST).json({
+      success: false,
+      message: tooLarge ? 'File is too large. Please upload a smaller file.' : err.message,
+    });
+    return;
+  }
+
+  // Handle duplicate key errors (raised by the MongoDB driver, not by Mongoose)
+  if ((err as any).code === 11000) {
     res.status(HTTP_STATUS.CONFLICT).json({
       success: false,
       message: 'Duplicate entry',

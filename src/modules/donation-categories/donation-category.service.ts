@@ -1,34 +1,10 @@
 import mongoose from 'mongoose';
-import { FilterQuery } from 'mongoose';
 import { DonationCategory, IDonationCategory } from './donation-category.model';
 import { ApiError } from '../common/middleware/error.middleware';
 import { HTTP_STATUS } from '../../constants';
-import { generateSlug } from './donation-category.schema';
+import { findFreeSlug, generateSlug } from '../common/utils/slug';
 
 export class DonationCategoryService {
-  /**
-   * Generate unique slug from title
-   */
-  private async generateUniqueSlug(baseSlug: string, excludeId?: string): Promise<string> {
-    let slug = baseSlug;
-    let counter = 1;
-
-    while (true) {
-      const query: FilterQuery<IDonationCategory> = { slug };
-      if (excludeId) {
-        query._id = { $ne: excludeId };
-      }
-
-      const existing = await DonationCategory.findOne(query);
-      if (!existing) {
-        return slug;
-      }
-
-      slug = `${baseSlug}-${counter}`;
-      counter++;
-    }
-  }
-
   /**
    * Create a new donation category
    */
@@ -46,9 +22,7 @@ export class DonationCategoryService {
     formTitle: string;
     formDescription: string;
   }): Promise<IDonationCategory> {
-    // Generate slug if not provided
-    let slug = input.slug || generateSlug(input.title);
-    slug = await this.generateUniqueSlug(slug);
+    const slug = await findFreeSlug(DonationCategory, input.slug || generateSlug(input.title));
 
     // Validate at least one amount field
     const hasDaily = input.daily && Array.isArray(input.daily) && input.daily.length > 0;
@@ -127,16 +101,9 @@ export class DonationCategoryService {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Donation category not found');
     }
 
-    // Handle slug update
-    if (input.slug !== undefined) {
-      const newSlug = input.slug || generateSlug(input.title || donationCategory.title);
-      const uniqueSlug = await this.generateUniqueSlug(newSlug, id);
-      input.slug = uniqueSlug;
-    } else if (input.title !== undefined && !input.slug) {
-      // If title changed but slug not provided, regenerate slug
-      const newSlug = generateSlug(input.title);
-      const uniqueSlug = await this.generateUniqueSlug(newSlug, id);
-      input.slug = uniqueSlug;
+    // The slug changes only on request: a new title must not break links that people already shared
+    if (input.slug) {
+      input.slug = await findFreeSlug(DonationCategory, input.slug, id);
     }
 
     // Validate amount fields if any are being updated
@@ -167,11 +134,10 @@ export class DonationCategoryService {
     if (input.slug !== undefined) updateData.slug = input.slug;
     if (input.expenseCategory !== undefined) updateData.expenseCategory = input.expenseCategory;
     if (input.thumbnail !== undefined) updateData.thumbnail = input.thumbnail;
-    if (input.daily !== undefined) updateData.daily = input.daily && input.daily.length > 0 ? input.daily : undefined;
-    if (input.monthly !== undefined)
-      updateData.monthly = input.monthly && input.monthly.length > 0 ? input.monthly : undefined;
-    if (input.amount !== undefined)
-      updateData.amount = input.amount && input.amount.length > 0 ? input.amount : undefined;
+    // An empty list clears the amounts (undefined would be ignored by Mongoose and keep the old ones)
+    if (input.daily !== undefined) updateData.daily = input.daily ?? [];
+    if (input.monthly !== undefined) updateData.monthly = input.monthly ?? [];
+    if (input.amount !== undefined) updateData.amount = input.amount ?? [];
     if (input.formTitle !== undefined) updateData.formTitle = input.formTitle;
     if (input.formDescription !== undefined) updateData.formDescription = input.formDescription;
 
@@ -190,11 +156,12 @@ export class DonationCategoryService {
   /**
    * Delete donation category
    */
-  async deleteDonationCategory(id: string): Promise<void> {
+  async deleteDonationCategory(id: string): Promise<IDonationCategory> {
     const donationCategory = await DonationCategory.findByIdAndDelete(id);
     if (!donationCategory) {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Donation category not found');
     }
+    return donationCategory;
   }
 }
 

@@ -5,18 +5,6 @@ import { z } from 'zod';
  */
 
 /**
- * Generate URL-friendly slug from string
- */
-export const generateSlug = (text: string): string => {
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '') // Remove special characters
-    .replace(/[\s_-]+/g, '-') // Replace spaces, underscores, multiple hyphens with single hyphen
-    .replace(/^-+|-+$/g, ''); // Remove leading/trailing hyphens
-};
-
-/**
  * Custom Zod schema for URLs or relative paths
  * Accepts both full URLs (http://, https://) and relative paths (starting with /)
  */
@@ -49,28 +37,6 @@ const numberArraySchema = z
   .array(z.number().positive('Each amount must be a positive number'))
   .optional()
   .nullable();
-
-/**
- * Custom validation: At least one of daily, monthly, or amount must be provided
- */
-const validateAmountFields = z
-  .object({
-    daily: numberArraySchema,
-    monthly: numberArraySchema,
-    amount: numberArraySchema,
-  })
-  .refine(
-    (data) => {
-      const hasDaily = data.daily && Array.isArray(data.daily) && data.daily.length > 0;
-      const hasMonthly = data.monthly && Array.isArray(data.monthly) && data.monthly.length > 0;
-      const hasAmount = data.amount && Array.isArray(data.amount) && data.amount.length > 0;
-      return hasDaily || hasMonthly || hasAmount;
-    },
-    {
-      message: 'At least one of daily, monthly, or amount must be provided',
-      path: ['daily'], // Error will be shown on daily field
-    }
-  );
 
 export const createDonationCategorySchema = z
   .object({

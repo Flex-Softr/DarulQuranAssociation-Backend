@@ -27,7 +27,6 @@ const galleryCategorySchema = new Schema<IGalleryCategory>(
 );
 
 // Indexes for faster queries
-galleryCategorySchema.index({ title: 1 }); // Unique index is automatically created by unique: true
 galleryCategorySchema.index({ createdAt: -1 });
 
 export const GalleryCategory: IGalleryCategoryModel =

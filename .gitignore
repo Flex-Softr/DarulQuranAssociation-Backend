@@ -54,4 +54,4 @@ tmp/
 temp/
 *.tmp
 
-uploads
+/uploads

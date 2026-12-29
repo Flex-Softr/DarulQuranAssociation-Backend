@@ -1,5 +1,4 @@
 import { Request, Response } from 'express';
-import fs from 'fs';
 import { memberService } from './member.service';
 import { asyncHandler } from '../common/middleware/async.handler';
 import { HTTP_STATUS } from '../../constants';
@@ -10,6 +9,7 @@ import {
   privateUploadDir,
   resolveUploadPath,
 } from '../uploads/upload.middleware';
+import { ensureFileOnDisk } from '../uploads/file-store';
 import { redirectPage, sslCallbackUrls } from '../common/utils/sslcommerz';
 import { config } from '../../config';
 import { GetMemberApplicationsQueryInput } from './member.schema';
@@ -32,8 +32,7 @@ export class MemberController {
     const result = await memberService.getMemberApplications(
       {
         applicationStatus: query.status,
-       // paymentStatus: query.paymentStatus as MemberPaymentStatus,
-       paymentStatus: query.paymentStatus !== "cancel" ? query.paymentStatus : undefined,
+        paymentStatus: query.paymentStatus,
         type: query.type,
         searchTerm: query.searchTerm,
       },
@@ -181,7 +180,7 @@ export class MemberController {
    */
   getPaymentDocument = asyncHandler(async (req: Request, res: Response) => {
     const filePath = resolveUploadPath(req.params.filename, privateUploadDir);
-    if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    if (!filePath || !(await ensureFileOnDisk(filePath))) {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Document not found');
     }
     res.setHeader('Cache-Control', 'private, no-store');

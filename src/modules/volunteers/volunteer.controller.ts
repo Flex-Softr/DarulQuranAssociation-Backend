@@ -28,7 +28,7 @@ export class VolunteerController {
 
     // Parse previousBeneficiariesCount from string to number
     let previousBeneficiariesCount: number | null = null;
-    if (req.body.previousBeneficiariesCount) {
+    if (req.body.previousBeneficiariesCount != null) {
       const parsed = parseInt(req.body.previousBeneficiariesCount, 10);
       previousBeneficiariesCount = isNaN(parsed) ? null : parsed;
     }
@@ -130,13 +130,9 @@ export class VolunteerController {
   deleteVolunteerApplication = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     const { id } = req.params;
 
-    // Get volunteer to delete associated profile image file
     const volunteer = await volunteerService.getVolunteerApplicationById(id);
-
-    // Delete profile image file if exists
-    deleteUploadedFile(volunteer.profileImage);
-
     await volunteerService.deleteVolunteerApplication(id);
+    deleteUploadedFile(volunteer.profileImage);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,

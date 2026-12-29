@@ -7,10 +7,9 @@ import { corsMiddleware } from './modules/common/middleware/cors.middleware';
 import { apiLimiter } from './modules/common/middleware/rate-limit.middleware';
 import { errorMiddleware } from './modules/common/middleware/error.middleware';
 import { logger } from './modules/common/utils/logger';
+import { discardFailedUploads } from './modules/uploads/cleanup';
 import routes from './routes';
 import { config } from './config';
-// const SSLCommerzPayment = require("sslcommerz-lts");
-// import { ObjectId } from 'mongoose';
 const app = express();
 
 // Trust proxy - the API runs behind one nginx reverse proxy.
@@ -49,6 +48,7 @@ app.get('/health', (req, res) => {
 });
 
 // API routes
+app.use('/api/v1', discardFailedUploads);
 app.use('/api/v1', routes);
 
 // 404 handler

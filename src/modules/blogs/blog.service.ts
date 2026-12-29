@@ -66,11 +66,12 @@ export class BlogService {
   /**
    * Delete blog
    */
-  async deleteBlog(id: string): Promise<void> {
+  async deleteBlog(id: string): Promise<IBlog> {
     const blog = await Blog.findByIdAndDelete(id);
     if (!blog) {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Blog not found');
     }
+    return blog;
   }
 }
 

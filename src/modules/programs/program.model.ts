@@ -109,7 +109,6 @@ const programSchema = new Schema<IProgram>(
 );
 
 // Indexes for faster queries
-programSchema.index({ slug: 1 }, { unique: true });
 programSchema.index({ createdAt: -1 });
 programSchema.index({ title: 'text', subtitle: 'text', description: 'text' }); // Text search index
 

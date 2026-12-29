@@ -4,6 +4,11 @@ import { z } from 'zod';
  * Zod schemas for blog validation
  */
 
+// Dashboard edits send stored images back as relative paths (/uploads/... or /api/uploads/...)
+const imageUrlOrPath = z
+  .string()
+  .refine((val) => /^(https?:\/\/|\/)/.test(val), 'Each image must be a valid URL or path');
+
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
 export const createBlogSchema = z.object({
@@ -18,9 +23,6 @@ export const createBlogSchema = z.object({
     .array(z.string().url('Each image must be a valid URL'))
     .optional(),
   fullContent: z.string().min(1, 'Full content is required'),
-}).superRefine((data, ctx) => {
-  // Thumbnail or images can come as files, so they're optional in the schema
-  // The controller will handle file validation
 });
 
 export const updateBlogSchema = z.object({
@@ -36,7 +38,7 @@ export const updateBlogSchema = z.object({
   // In multipart mode, client may omit this and instead send existingImages as stringified JSON.
   images: z
     .union([
-      z.array(z.string().url('Each image must be a valid URL')),
+      z.array(imageUrlOrPath),
       z.string().transform((val, ctx) => {
         try {
           const parsed = JSON.parse(val);

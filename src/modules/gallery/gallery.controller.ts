@@ -1,17 +1,31 @@
-import { Request, Response, NextFunction } from 'express';
-import fs from 'fs';
+import { Request, Response } from 'express';
 import { galleryService } from './gallery.service';
 import { ApiError } from '../common/middleware/error.middleware';
+import { IGalleryItem } from './gallery.model';
 import { HTTP_STATUS } from '../../constants';
 import { asyncHandler } from '../common/middleware/async.handler';
 import { getFileUrl } from '../uploads/upload.middleware';
+import { deleteUnusedFiles } from '../uploads/cleanup';
+import { uploadedFiles } from '../uploads/file-store';
+import { toUploadsPath } from '../uploads/keep-list';
+
+/** What the API shows of a record */
+const presentItem = (galleryItem: IGalleryItem) => ({
+  id: galleryItem.id,
+  title: galleryItem.title,
+  media: galleryItem.media,
+  category: galleryItem.category,
+  type: galleryItem.type,
+  createdAt: galleryItem.createdAt,
+  updatedAt: galleryItem.updatedAt,
+});
 
 export class GalleryController {
   /**
    * Get all gallery items
    * GET /api/gallery
    */
-  getAllGalleryItems = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getAllGalleryItems = asyncHandler(async (req: Request, res: Response) => {
     const { category, type } = req.query as { category?: string; type?: 'image' | 'video' };
 
     const galleryItems = await galleryService.getAllGalleryItems({
@@ -21,15 +35,7 @@ export class GalleryController {
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      data: galleryItems.map((item) => ({
-        id: item.id,
-        title: item.title,
-        media: item.media,
-        category: item.category,
-        type: item.type,
-        createdAt: item.createdAt,
-        updatedAt: item.updatedAt,
-      })),
+      data: galleryItems.map(presentItem),
     });
   });
 
@@ -37,21 +43,13 @@ export class GalleryController {
    * Get single gallery item
    * GET /api/gallery/:id
    */
-  getGalleryItemById = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getGalleryItemById = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const galleryItem = await galleryService.getGalleryItemById(id);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      data: {
-        id: galleryItem.id,
-        title: galleryItem.title,
-        media: galleryItem.media,
-        category: galleryItem.category,
-        type: galleryItem.type,
-        createdAt: galleryItem.createdAt,
-        updatedAt: galleryItem.updatedAt,
-      },
+      data: presentItem(galleryItem),
     });
   });
 
@@ -59,55 +57,17 @@ export class GalleryController {
    * Create new gallery item
    * POST /api/gallery
    */
-  createGalleryItem = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-    // Debug: log incoming data to help verify what frontend sends
-    try {
-      const filesAny: any = (req as any).files;
-      const debugFile = (f?: Express.Multer.File) =>
-        f
-          ? {
-              fieldname: f.fieldname,
-              originalname: f.originalname,
-              mimetype: f.mimetype,
-              size: f.size,
-              filename: (f as any).filename,
-            }
-          : undefined;
-
-      // eslint-disable-next-line no-console
-      // console.log('[Gallery][POST] Incoming payload debug', {
-      //   headers: { 'content-type': req.headers['content-type'] },
-      //   bodyKeys: Object.keys(req.body || {}),
-      //   body: req.body,
-      //   hasSingleFile: Boolean((req as any).file),
-      //   singleFile: debugFile((req as any).file),
-      //   filesKeys: filesAny ? Object.keys(filesAny) : [],
-      //   files: {
-      //     media: Array.isArray(filesAny?.media) ? filesAny.media.map(debugFile) : undefined,
-      //     image: Array.isArray(filesAny?.image) ? filesAny.image.map(debugFile) : undefined,
-      //   },
-      // });
-    } catch {
-      // ignore debug failures
-    }
-
+  createGalleryItem = asyncHandler(async (req: Request, res: Response) => {
     const { title, media, category, type } = req.body;
     const isImageType = type === 'image';
 
-    // Support both single and fields-based multer
-    const files: any = (req as any).files;
-    const uploadedFile: Express.Multer.File | undefined =
-      (req as any).file || files?.media?.[0] || files?.image?.[0];
+    const [uploadedFile] = uploadedFiles(req);
 
     if (isImageType && !uploadedFile) {
       throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Image file is required for gallery images');
     }
 
     if (!isImageType && uploadedFile) {
-      // Clean up uploaded file if type mismatch
-      if (uploadedFile.path) {
-        fs.unlink(uploadedFile.path, () => undefined);
-      }
       throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Video items must provide a media URL instead of a file');
     }
 
@@ -124,21 +84,9 @@ export class GalleryController {
       type,
     });
 
-    if (!galleryItem) {
-      throw new ApiError(HTTP_STATUS.INTERNAL_ERROR, 'Failed to create gallery item');
-    }
-
     res.status(HTTP_STATUS.CREATED).json({
       success: true,
-      data: {
-        id: galleryItem.id,
-        title: galleryItem.title,
-        media: galleryItem.media,
-        category: galleryItem.category,
-        type: galleryItem.type,
-        createdAt: galleryItem.createdAt,
-        updatedAt: galleryItem.updatedAt,
-      },
+      data: presentItem(galleryItem),
     });
   });
 
@@ -146,21 +94,17 @@ export class GalleryController {
    * Update gallery item
    * PUT /api/gallery/:id
    */
-  updateGalleryItem = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  updateGalleryItem = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const { title, media, category, type } = req.body;
 
-    // Support both single and fields-based multer
-    const files: any = (req as any).files;
-    const uploadedFile: Express.Multer.File | undefined =
-      (req as any).file || files?.media?.[0] || files?.image?.[0];
+    const [uploadedFile] = uploadedFiles(req);
 
     const typeToUse = (type as 'image' | 'video' | undefined) ?? (uploadedFile ? 'image' : undefined);
     let mediaUrl: string | undefined;
 
     if (typeToUse === 'video') {
-      if (uploadedFile && uploadedFile.path) {
-        fs.unlink(uploadedFile.path, () => undefined);
+      if (uploadedFile) {
         throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Video items must provide a media URL instead of a file');
       }
       if (typeof media === 'string' && media.trim().length > 0) {
@@ -170,32 +114,23 @@ export class GalleryController {
       if (uploadedFile) {
         mediaUrl = getFileUrl(uploadedFile.filename);
       } else if (typeof media === 'string' && media.trim().length > 0) {
-        mediaUrl = media;
+        // The editor sends the current picture back as a full address; store it the way uploads are stored
+        mediaUrl = toUploadsPath(media);
       }
     }
 
+    const previous = await galleryService.getGalleryItemById(id);
     const galleryItem = await galleryService.updateGalleryItem(id, {
       ...(title && { title }),
       ...(mediaUrl && { media: mediaUrl }),
       ...(category && { category }),
       ...(type && { type }),
     });
-
-    if (!galleryItem) {
-      throw new ApiError(HTTP_STATUS.INTERNAL_ERROR, 'Failed to update gallery item');
-    }
+    deleteUnusedFiles([previous.media], [galleryItem.media]);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      data: {
-        id: galleryItem.id,
-        title: galleryItem.title,
-        media: galleryItem.media,
-        category: galleryItem.category,
-        type: galleryItem.type,
-        createdAt: galleryItem.createdAt,
-        updatedAt: galleryItem.updatedAt,
-      },
+      data: presentItem(galleryItem),
     });
   });
 
@@ -203,9 +138,10 @@ export class GalleryController {
    * Delete gallery item
    * DELETE /api/gallery/:id
    */
-  deleteGalleryItem = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  deleteGalleryItem = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
-    await galleryService.deleteGalleryItem(id);
+    const galleryItem = await galleryService.deleteGalleryItem(id);
+    deleteUnusedFiles([galleryItem.media]);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,

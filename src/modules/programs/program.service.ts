@@ -3,7 +3,7 @@ import { FilterQuery } from 'mongoose';
 import { Program, IProgram } from './program.model';
 import { ApiError } from '../common/middleware/error.middleware';
 import { HTTP_STATUS } from '../../constants';
-import { generateSlug } from './program.schema';
+import { findFreeSlug, generateSlug } from '../common/utils/slug';
 
 export interface ProgramFilters {
   search?: string;
@@ -30,29 +30,6 @@ export interface PaginatedResult<T> {
 
 export class ProgramService {
   /**
-   * Generate unique slug from title
-   */
-  private async generateUniqueSlug(baseSlug: string, excludeId?: string): Promise<string> {
-    let slug = baseSlug;
-    let counter = 1;
-
-    while (true) {
-      const query: FilterQuery<IProgram> = { slug };
-      if (excludeId) {
-        query._id = { $ne: excludeId };
-      }
-
-      const existing = await Program.findOne(query);
-      if (!existing) {
-        return slug;
-      }
-
-      slug = `${baseSlug}-${counter}`;
-      counter++;
-    }
-  }
-
-  /**
    * Create a new program
    */
   async createProgram(input: {
@@ -70,15 +47,7 @@ export class ProgramService {
     projectGoalsAndObjectives?: string[];
     activities?: string[];
   }): Promise<IProgram> {
-    // Generate slug if not provided
-    let slug = input.slug || generateSlug(input.title);
-    slug = await this.generateUniqueSlug(slug);
-
-    // Check if slug already exists
-    const existingProgram = await Program.findOne({ slug });
-    if (existingProgram) {
-      slug = await this.generateUniqueSlug(slug);
-    }
+    const slug = await findFreeSlug(Program, input.slug || generateSlug(input.title));
 
     const program = await Program.create({
       ...input,
@@ -186,15 +155,9 @@ export class ProgramService {
       activities: string[];
     }>
   ): Promise<IProgram> {
-    // If slug is being updated, ensure it's unique
+    // The slug changes only on request: a new title must not break links that people already shared
     if (updates.slug) {
-      updates.slug = await this.generateUniqueSlug(updates.slug, id);
-    }
-
-    // If title is updated but slug is not, regenerate slug
-    if (updates.title && !updates.slug) {
-      const baseSlug = generateSlug(updates.title);
-      updates.slug = await this.generateUniqueSlug(baseSlug, id);
+      updates.slug = await findFreeSlug(Program, updates.slug, id);
     }
 
     const program = await Program.findByIdAndUpdate(
@@ -213,11 +176,12 @@ export class ProgramService {
   /**
    * Delete program
    */
-  async deleteProgram(id: string): Promise<void> {
+  async deleteProgram(id: string): Promise<IProgram> {
     const program = await Program.findByIdAndDelete(id);
     if (!program) {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Program not found');
     }
+    return program;
   }
 }
 

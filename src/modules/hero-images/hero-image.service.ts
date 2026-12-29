@@ -43,8 +43,8 @@ export class HeroImageService {
     id: string,
     updates: Partial<{
       image: string;
-      title: string;
-      description: string;
+      title: string | null;
+      description: string | null;
       order: number;
       isActive: boolean;
     }>
@@ -65,11 +65,12 @@ export class HeroImageService {
   /**
    * Delete hero image
    */
-  async deleteHeroImage(id: string): Promise<void> {
+  async deleteHeroImage(id: string): Promise<IHeroImage> {
     const heroImage = await HeroImage.findByIdAndDelete(id);
     if (!heroImage) {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, 'Hero image not found');
     }
+    return heroImage;
   }
 }
 
