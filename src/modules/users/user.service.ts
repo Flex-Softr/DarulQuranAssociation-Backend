@@ -293,7 +293,8 @@ export class UserService {
     }
 
     if (searchTerm) {
-      query.email = { $regex: escapeRegex(searchTerm), $options: 'i' };
+      const term = { $regex: escapeRegex(searchTerm.trim()), $options: 'i' };
+      query.$or = [{ fullName: term }, { email: term }, { phone: term }];
     }
 
     // Get users

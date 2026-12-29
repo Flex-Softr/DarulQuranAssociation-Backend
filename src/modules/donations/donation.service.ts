@@ -5,12 +5,15 @@ import { HTTP_STATUS } from '../../constants';
 import { userService } from '../users/user.service';
 import { sendPasswordEmail } from '../common/utils/email';
 import { logger } from '../common/utils/logger';
+import { escapeRegex } from '../common/utils/regex';
 
 export interface DonationFilters {
   status?: DonationStatus;
   tran_id?: string;
   purpose?: DonationPurpose;
   contact?: string;
+  /** Partial, case-insensitive match on donor name, contact and transaction ID */
+  search?: string;
   startDate?: Date;
   endDate?: Date;
 }
@@ -148,13 +151,7 @@ export class DonationService {
     return donation;
   }
 
-  /**
-   * Get all donations with optional filters and pagination
-   */
-  async getAllDonations(
-    filters?: DonationFilters,
-    pagination?: PaginationOptions
-  ): Promise<PaginatedResult<IDonation>> {
+  private buildQuery(filters?: DonationFilters): FilterQuery<IDonation> {
     const query: FilterQuery<IDonation> = {};
 
     if (filters?.status) {
@@ -173,6 +170,11 @@ export class DonationService {
       query.contact = filters.contact;
     }
 
+    if (filters?.search) {
+      const match = { $regex: escapeRegex(filters.search), $options: 'i' };
+      query.$or = [{ name: match }, { contact: match }, { tran_id: match }];
+    }
+
     if (filters?.startDate || filters?.endDate) {
       query.createdAt = {};
       if (filters.startDate) {
@@ -182,6 +184,35 @@ export class DonationService {
         query.createdAt.$lte = filters.endDate;
       }
     }
+
+    return query;
+  }
+
+  /**
+   * How many donations match the filters in each status, ignoring the status filter itself
+   */
+  async countByStatus(filters?: DonationFilters): Promise<Record<DonationStatus | 'all', number>> {
+    const groups = await Donation.aggregate<{ _id: DonationStatus; count: number }>([
+      { $match: this.buildQuery({ ...filters, status: undefined }) },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]);
+
+    const counts = { all: 0, pending: 0, completed: 0, failed: 0 };
+    for (const { _id, count } of groups) {
+      counts[_id] = count;
+      counts.all += count;
+    }
+    return counts;
+  }
+
+  /**
+   * Get all donations with optional filters and pagination
+   */
+  async getAllDonations(
+    filters?: DonationFilters,
+    pagination?: PaginationOptions
+  ): Promise<PaginatedResult<IDonation>> {
+    const query = this.buildQuery(filters);
 
     const total = await Donation.countDocuments(query);
 
@@ -218,33 +249,7 @@ export class DonationService {
    * Get total donation amount with filters
    */
   async getTotalDonationAmount(filters?: DonationFilters): Promise<number> {
-    const query: FilterQuery<IDonation> = {};
-
-    if (filters?.status) {
-      query.status = filters.status;
-    }
-
-    if (filters?.tran_id) {
-      query.tran_id = filters.tran_id;
-    }
-
-    if (filters?.purpose) {
-      query.purpose = filters.purpose;
-    }
-
-    if (filters?.contact) {
-      query.contact = filters.contact;
-    }
-
-    if (filters?.startDate || filters?.endDate) {
-      query.createdAt = {};
-      if (filters.startDate) {
-        query.createdAt.$gte = filters.startDate;
-      }
-      if (filters.endDate) {
-        query.createdAt.$lte = filters.endDate;
-      }
-    }
+    const query = this.buildQuery(filters);
 
     const result = await Donation.aggregate([
       { $match: query },
