@@ -121,7 +121,11 @@ export class UserController {
     const { id } = req.params;
     const { fullName, email, role, phone } = req.body;
     
-    // Prevent self-deletion check is not needed for update, but we can add other validations
+    // An admin who drops their own role could leave the site without any admin
+    if (req.user?.id === id && role && role !== req.user.role) {
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'You cannot change your own role');
+    }
+
     const user = await userService.updateUserById(id, {
       fullName,
       email,
