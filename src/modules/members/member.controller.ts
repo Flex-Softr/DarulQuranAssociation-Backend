@@ -10,11 +10,12 @@ import {
   privateUploadDir,
   resolveUploadPath,
 } from '../uploads/upload.middleware';
-import { redirectPage, sslCallbackUrls } from '../common/utils/sslcommerz';
+import { initSslPayment, redirectPage } from '../common/utils/sslcommerz';
+import { GATEWAYS } from '../payment-gateways/payment-gateway.model';
+import { paymentGatewayService } from '../payment-gateways/payment-gateway.service';
 import { config } from '../../config';
 import { GetMemberApplicationsQueryInput } from './member.schema';
 import { logger } from '../common/utils/logger';
-const SSLCommerzPayment = require("sslcommerz-lts");
 import mongoose from 'mongoose';
 import { MemberPaymentStatus } from './member.model';
 
@@ -69,41 +70,16 @@ export class MemberController {
 
     const tran_id = new mongoose.Types.ObjectId().toString();
 
-    const sslData = {
-      total_amount: amount,
-      currency: 'BDT',
-      tran_id,
-      ...sslCallbackUrls('members'),
-      cus_name: name,
-      cus_email: req.body.email || mobile,
-      cus_add1: 'Dhaka',
-      cus_city: 'Dhaka',
-      cus_country: 'Bangladesh',
-      cus_phone: mobile,
-      shipping_method: 'NO',
-      product_name: type,
-      product_category: 'Membership',
-      product_profile: 'non-physical',
-    };
-
-    const sslcz = new SSLCommerzPayment(
-      config.sslcommerz.storeId,
-      config.sslcommerz.storePassword,
-      config.sslcommerz.isLive
-    );
-
-    let apiResponse: { status?: string; failedreason?: string; GatewayPageURL?: string };
-    try {
-      apiResponse = await sslcz.init(sslData);
-    } catch (err) {
-      logger.error('SSLCommerz init error', err instanceof Error ? err.message : err);
-      throw new ApiError(HTTP_STATUS.INTERNAL_ERROR, 'Payment gateway initialization failed');
-    }
-
-    if (apiResponse?.status === 'FAILED' || apiResponse?.failedreason || !apiResponse?.GatewayPageURL) {
-      logger.error('SSLCommerz init failed', apiResponse?.failedreason);
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Payment gateway initialization failed');
-    }
+    const url = await initSslPayment(await paymentGatewayService.requireEnabled(GATEWAYS.SSLCOMMERZ), {
+      tranId: tran_id,
+      amount,
+      module: 'members',
+      category: 'Membership',
+      product: type,
+      name,
+      contact: req.body.email,
+      phone: mobile,
+    });
 
     await memberService.initiateOnlinePayment({
       ...req.body,
@@ -114,7 +90,7 @@ export class MemberController {
     return res.status(HTTP_STATUS.OK).json({
       success: true,
       data: {
-        url: apiResponse.GatewayPageURL,
+        url,
       },
     });
   });

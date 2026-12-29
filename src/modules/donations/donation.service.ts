@@ -5,6 +5,7 @@ import { HTTP_STATUS } from '../../constants';
 import { userService } from '../users/user.service';
 import { sendPasswordEmail } from '../common/utils/email';
 import { logger } from '../common/utils/logger';
+import { GatewayKey } from '../payment-gateways/payment-gateway.model';
 
 export interface DonationFilters {
   status?: DonationStatus;
@@ -69,6 +70,8 @@ export class DonationService {
     purpose: DonationPurpose;
     contact: string;
     amount: number;
+    gateway?: GatewayKey;
+    isTest?: boolean;
   }): Promise<IDonation> {
     const donation = await Donation.create(input);
 
@@ -218,7 +221,7 @@ export class DonationService {
    * Get total donation amount with filters
    */
   async getTotalDonationAmount(filters?: DonationFilters): Promise<number> {
-    const query: FilterQuery<IDonation> = {};
+    const query: FilterQuery<IDonation> = { isTest: { $ne: true } };
 
     if (filters?.status) {
       query.status = filters.status;

@@ -7,20 +7,20 @@ import { DonationStatus, DonationPurpose, DONATION_STATUS, Donation } from './do
 import { ApiError } from '../common/middleware/error.middleware';
 import { config } from '../../config';
 import { logger } from '../common/utils/logger';
-import {
-  paymentMatches,
-  redirectPage,
-  sslCallbackUrls,
-  validateSslPayment,
-} from '../common/utils/sslcommerz';
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const SSLCommerzPayment = require('sslcommerz-lts');
+import { getPayStationStatus, initPayStationPayment, PayStationStatus } from '../common/utils/paystation';
+import { initSslPayment, paymentMatches, redirectPage, validateSslPayment } from '../common/utils/sslcommerz';
+import { GATEWAYS, GatewayKey } from '../payment-gateways/payment-gateway.model';
+import { paymentGatewayService } from '../payment-gateways/payment-gateway.service';
 
 type CallbackOutcome = 'success' | 'fail' | 'cancel';
 
 const pickTranId = (req: Request): string | undefined => {
   const value = req.body?.tran_id ?? req.query?.tran_id;
+  return typeof value === 'string' && value.length <= 100 ? value : undefined;
+};
+
+const pickInvoice = (req: Request): string | undefined => {
+  const value = req.body?.invoice_number ?? req.query?.invoice_number;
   return typeof value === 'string' && value.length <= 100 ? value : undefined;
 };
 
@@ -30,7 +30,7 @@ export class DonationController {
    * (validated status, same tran_id, same amount and currency). Idempotent.
    */
   private async confirmDonation(tranId: string, valId: string | undefined): Promise<boolean> {
-    const donation = await Donation.findOne({ tran_id: tranId });
+    const donation = await Donation.findOne({ tran_id: tranId, gateway: { $ne: GATEWAYS.PAYSTATION } });
     if (!donation) {
       logger.warn(`Donation callback for unknown tran_id ${tranId}`);
       return false;
@@ -44,6 +44,8 @@ export class DonationController {
       return false;
     }
     donation.status = DONATION_STATUS.COMPLETED;
+    if (typeof data.bank_tran_id === 'string') donation.gatewayTrxId = data.bank_tran_id;
+    if (typeof data.card_type === 'string') donation.gatewayMethod = data.card_type;
     await donation.save();
     return true;
   }
@@ -58,51 +60,51 @@ export class DonationController {
     );
   }
 
-  /** ------------------ CREATE DONATION + SSLCOMMERZ SESSION ------------------ **/
+  /**
+   * Settle a PayStation donation from PayStation's own status API.
+   * Idempotent, and never downgrades a completed donation.
+   */
+  private async settlePayStation(tranId: string): Promise<PayStationStatus['state']> {
+    const donation = await Donation.findOne({ tran_id: tranId, gateway: GATEWAYS.PAYSTATION });
+    if (!donation) {
+      logger.warn(`PayStation callback for unknown invoice ${tranId}`);
+      return 'failed';
+    }
+    if (donation.status === DONATION_STATUS.COMPLETED) return 'success';
+
+    const credentials = await paymentGatewayService.getCredentials(GATEWAYS.PAYSTATION);
+    if (!credentials) return 'unknown';
+
+    const result = await getPayStationStatus(credentials, tranId);
+    if (result.state === 'success') {
+      // The paid amount can be higher when the donor also pays the gateway fee, never lower
+      if (!(Number(result.amount) >= donation.amount)) {
+        logger.error(`Donation ${tranId}: PayStation amount ${result.amount} is below ${donation.amount}`);
+        return 'failed';
+      }
+      donation.status = DONATION_STATUS.COMPLETED;
+      donation.gatewayTrxId = result.trxId;
+      donation.gatewayMethod = result.method;
+      await donation.save();
+    } else if (result.state === 'failed') {
+      await this.failDonation(tranId);
+    }
+    return result.state;
+  }
+
+  /** ------------------ CREATE DONATION + CHECKOUT SESSION ------------------ **/
   createDonation = asyncHandler(async (req: Request, res: Response) => {
     const { purpose, contact, amount, name, behalf } = req.body;
+    const gateway: GatewayKey = req.body.gateway || GATEWAYS.SSLCOMMERZ;
 
-    if (!contact || !amount) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Contact and amount are required');
-    }
-
+    const credentials = await paymentGatewayService.requireEnabled(gateway);
     const tran_id = new mongoose.Types.ObjectId().toString();
+    const order = { tranId: tran_id, amount, contact, name, product: purpose };
 
-    const sslData = {
-      total_amount: amount,
-      currency: 'BDT',
-      tran_id,
-      ...sslCallbackUrls('donations'),
-      cus_name: name || 'Donor',
-      cus_email: contact,
-      cus_add1: 'Dhaka',
-      cus_city: 'Dhaka',
-      cus_country: 'Bangladesh',
-      cus_phone: contact,
-      shipping_method: 'NO',
-      product_name: purpose || 'Donation',
-      product_category: 'Donation',
-      product_profile: 'non-physical',
-    };
-
-    const sslcz = new SSLCommerzPayment(
-      config.sslcommerz.storeId,
-      config.sslcommerz.storePassword,
-      config.sslcommerz.isLive
-    );
-
-    let apiResponse: { status?: string; failedreason?: string; GatewayPageURL?: string };
-    try {
-      apiResponse = await sslcz.init(sslData);
-    } catch (err) {
-      logger.error('SSLCommerz init error', err instanceof Error ? err.message : err);
-      throw new ApiError(HTTP_STATUS.INTERNAL_ERROR, 'Payment gateway initialization failed');
-    }
-
-    if (apiResponse?.status === 'FAILED' || apiResponse?.failedreason || !apiResponse?.GatewayPageURL) {
-      logger.error('SSLCommerz init failed', apiResponse?.failedreason);
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Payment gateway initialization failed');
-    }
+    const url =
+      gateway === GATEWAYS.PAYSTATION
+        ? await initPayStationPayment(credentials, order)
+        : await initSslPayment(credentials, { ...order, module: 'donations', category: 'Donation' });
 
     const donation = await donationService.createDonation({
       purpose,
@@ -111,15 +113,52 @@ export class DonationController {
       name,
       behalf,
       tran_id,
+      gateway,
+      isTest: !credentials.isLive,
     });
 
     return res.status(HTTP_STATUS.OK).json({
       success: true,
       data: {
         id: donation.id,
-        url: apiResponse.GatewayPageURL,
+        url,
       },
     });
+  });
+
+  /** ------------------ PAYSTATION ------------------ **/
+  /** The donor's browser returns here after checkout. Its parameters are not trusted. */
+  payStationCallback = asyncHandler(async (req: Request, res: Response) => {
+    const frontend = config.urls.frontend;
+    const tranId = pickInvoice(req);
+    if (!tranId) return res.redirect(303, `${frontend}/payment/fail`);
+
+    let state: PayStationStatus['state'] = 'unknown';
+    try {
+      state = await this.settlePayStation(tranId);
+    } catch (err) {
+      logger.error('PayStation callback error', err instanceof Error ? err.message : err);
+    }
+    if (state === 'success') {
+      return res.redirect(303, `${frontend}/payment/success?tran_id=${encodeURIComponent(tranId)}`);
+    }
+    // PayStation has no final answer yet: use its hint only to choose which page to show
+    const hint = String(req.query?.status ?? req.body?.status ?? '').toLowerCase();
+    if (hint.startsWith('cancel')) return res.redirect(303, `${frontend}/payment/unsuccessfull`);
+    if (state === 'failed' || hint.startsWith('fail')) return res.redirect(303, `${frontend}/payment/fail`);
+    return res.redirect(303, `${frontend}/payment/fail?status=pending&tran_id=${encodeURIComponent(tranId)}`);
+  });
+
+  /**
+   * PayStation IPN (server-to-server, successful payments only). It is unsigned, so it only
+   * triggers a status lookup. A non-2xx answer makes PayStation retry.
+   */
+  payStationIpn = asyncHandler(async (req: Request, res: Response) => {
+    const tranId = pickInvoice(req);
+    if (!tranId) return res.status(HTTP_STATUS.BAD_REQUEST).json({ success: false });
+    const state = await this.settlePayStation(tranId);
+    const retry = state === 'unknown' || state === 'pending';
+    return res.status(retry ? 503 : HTTP_STATUS.OK).json({ success: state === 'success' });
   });
 
   /** ------------------ SSLCOMMERZ BROWSER CALLBACKS ------------------ **/

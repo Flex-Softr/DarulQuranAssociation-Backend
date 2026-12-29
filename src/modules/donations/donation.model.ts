@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
+import { GATEWAY_KEYS, GatewayKey } from '../payment-gateways/payment-gateway.model';
 
 export const DONATION_PURPOSES = {
   ORPHAN_RESPONSIBILITY: 'orphan_responsibility',
@@ -37,6 +38,12 @@ export interface IDonation extends Document {
   behalf?: string;
   status: DonationStatus;
   tran_id: string;
+  /** Missing on donations made before PayStation was added (SSLCommerz) */
+  gateway?: GatewayKey;
+  gatewayTrxId?: string;
+  gatewayMethod?: string;
+  /** Paid in the gateway's sandbox: no real money, left out of totals */
+  isTest?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -85,6 +92,10 @@ const donationSchema = new Schema<IDonation>(
       required: [true, 'Transaction ID is required'],
       unique: true,
     },
+    gateway: { type: String, enum: GATEWAY_KEYS },
+    gatewayTrxId: { type: String, trim: true },
+    gatewayMethod: { type: String, trim: true },
+    isTest: { type: Boolean, default: false },
   },
   {
     timestamps: true, // Automatically adds createdAt and updatedAt

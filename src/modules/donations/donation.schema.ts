@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { DONATION_PURPOSES, DONATION_STATUS } from './donation.model';
+import { DONATION_STATUS } from './donation.model';
+import { GATEWAY_KEYS, GATEWAYS } from '../payment-gateways/payment-gateway.model';
 
 /**
  * Zod schemas for donation validation
@@ -45,6 +46,10 @@ export const createDonationSchema = z.object({
   purposeLabel: z
     .string()
     .optional(),
+  gateway: z.enum(GATEWAY_KEYS).optional(),
+}).refine((data) => data.gateway !== GATEWAYS.PAYSTATION || Number.isInteger(data.amount), {
+  message: 'PayStation accepts whole taka amounts only',
+  path: ['amount'],
 });
 
 export const updateDonationSchema = z.object({

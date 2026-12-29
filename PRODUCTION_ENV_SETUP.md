@@ -56,10 +56,14 @@ CORS_ORIGIN=http://darulquranfoundation.org,https://darulquranfoundation.org
 # File Upload
 UPLOAD_DIR=./uploads
 
-# SSLCommerz Payment Gateway (Production)
+# SSLCommerz fallback. Gateways are normally set up in Dashboard > Payment Gateways,
+# and settings saved there replace these three values.
 SSLCOMMERZ_STORE_ID=your_production_store_id
 SSLCOMMERZ_STORE_PASSWORD=your_production_store_password
 SSLCOMMERZ_IS_LIVE=true
+# Encrypts gateway passwords in the database (32+ characters, defaults to JWT_ACCESS_SECRET).
+# Changing it means entering the gateway passwords again.
+PAYMENT_ENCRYPTION_KEY=
 
 # Member Application Settings
 MEMBER_PAYMENT_SESSION_TTL_HOURS=24
