@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { memberController } from './member.controller';
+import { persistUploads } from '../uploads/file-store';
 import { validate } from '../common/middleware/validate.middleware';
 import {
   initiateMemberPaymentSchema,
@@ -32,6 +33,7 @@ router.post(
   publicFormLimiter,
   uploadMemberPaymentDocument.single('paymentDocument'),
   validate(submitMemberApplicationSchema),
+  persistUploads,
   memberController.submitApplication
 );
 

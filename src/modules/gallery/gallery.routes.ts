@@ -6,6 +6,7 @@ import { ROLES } from '../../constants';
 
 // Content management is limited to admins and editors
 const staffOnly = [authMiddleware, roleMiddleware(ROLES.ADMIN, ROLES.EDITOR)];
+import { persistUploads } from '../uploads/file-store';
 import { validate } from '../common/middleware/validate.middleware';
 import { createGalleryItemSchema, updateGalleryItemSchema } from './gallery.schema';
 import { upload } from '../uploads/upload.middleware';
@@ -34,6 +35,7 @@ router.post(
     { name: 'image', maxCount: 1 },
   ]),
   validate(createGalleryItemSchema),
+  persistUploads,
   galleryController.createGalleryItem
 );
 
@@ -45,6 +47,7 @@ router.put(
     { name: 'image', maxCount: 1 },
   ]),
   validate(updateGalleryItemSchema),
+  persistUploads,
   galleryController.updateGalleryItem
 );
 

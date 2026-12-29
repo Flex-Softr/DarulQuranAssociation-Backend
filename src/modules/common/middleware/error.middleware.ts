@@ -102,8 +102,18 @@ export const errorMiddleware = (
     return;
   }
 
-  // Handle Mongoose duplicate key errors
-  if (err instanceof mongoose.Error && (err as any).code === 11000) {
+  // Handle upload errors (file too large, too many files, unexpected field)
+  if (err.name === 'MulterError') {
+    const tooLarge = (err as any).code === 'LIMIT_FILE_SIZE';
+    res.status(tooLarge ? 413 : HTTP_STATUS.BAD_REQUEST).json({
+      success: false,
+      message: tooLarge ? 'File is too large. Please upload a smaller file.' : err.message,
+    });
+    return;
+  }
+
+  // Handle duplicate key errors (raised by the MongoDB driver, not by Mongoose)
+  if ((err as any).code === 11000) {
     res.status(HTTP_STATUS.CONFLICT).json({
       success: false,
       message: 'Duplicate entry',

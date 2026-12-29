@@ -53,6 +53,17 @@ export const validate = (schema: ZodSchema, source: 'body' | 'query' | 'params' 
       for (const key in cleanedBody) {
         const value = cleanedBody[key];
         
+        // Clearable text fields: an emptied input must reach the controller, not be ignored
+        if ((value === '' || value === null) && (key === 'area' || key === 'duration')) {
+          cleanedBody[key] = null;
+          continue;
+        }
+
+        // null means "remove these amounts" (e.g. switching from daily to one-time amounts)
+        if (value === null && (key === 'daily' || key === 'monthly' || key === 'amount')) {
+          continue;
+        }
+
         // Convert empty strings, null, or undefined to be removed (so optional fields work correctly)
         if (value === '' || value === null || value === undefined) {
           delete cleanedBody[key];
@@ -155,7 +166,7 @@ export const validate = (schema: ZodSchema, source: 'body' | 'query' | 'params' 
               }
               
               // Remove if empty array (unless it's explicitly allowed)
-              if (cleanedBody[key] !== null && cleanedBody[key].length === 0 && key !== 'beneficiary' && key !== 'expenseCategory' && key !== 'projectGoalsAndObjectives' && key !== 'activities' && key !== 'daily' && key !== 'monthly' && key !== 'amount') {
+              if (cleanedBody[key] !== null && cleanedBody[key].length === 0 && key !== 'existingImages' && key !== 'existingMedia' && key !== 'beneficiary' && key !== 'expenseCategory' && key !== 'projectGoalsAndObjectives' && key !== 'activities' && key !== 'daily' && key !== 'monthly' && key !== 'amount') {
                 delete cleanedBody[key];
               }
             } else {
