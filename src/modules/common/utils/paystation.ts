@@ -73,7 +73,12 @@ export const getPayStationStatus = async (
       return { state: 'unknown' };
     }
     const status = String(trx.trx_status || '').toLowerCase();
-    const state = status === 'success' ? 'success' : ['failed', 'refund'].includes(status) ? 'failed' : 'pending';
+    // The docs say "Success", the API answers "successful"
+    const state = ['success', 'successful'].includes(status)
+      ? 'success'
+      : ['failed', 'refund'].includes(status)
+        ? 'failed'
+        : 'pending';
     return { state, amount: Number(trx.payment_amount), trxId: trx.trx_id, method: trx.payment_method };
   } catch (error) {
     logger.error('PayStation status request failed', error instanceof Error ? error.message : error);
