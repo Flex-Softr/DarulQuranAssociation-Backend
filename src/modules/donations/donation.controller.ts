@@ -198,9 +198,18 @@ export class DonationController {
     const startDate = str(req.query.startDate) ? new Date(req.query.startDate as string) : undefined;
     const endDate = str(req.query.endDate) ? new Date(req.query.endDate as string) : undefined;
 
-    // Always filter by status 'completed'
+    // Completed donations only, unless another status (or "all") is asked for
+    const requested = str(req.query.status);
+    const isStatus = (v?: string): v is DonationStatus =>
+      Object.values<string>(DONATION_STATUS).includes(v ?? '');
+    if (requested && requested !== 'all' && !isStatus(requested)) {
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'status must be completed, pending, failed or all');
+    }
+    const status = isStatus(requested) ? requested : requested === 'all' ? undefined : DONATION_STATUS.COMPLETED;
+    const search = str(req.query.search)?.trim();
+
     const filters = {
-      status: DONATION_STATUS.COMPLETED as DonationStatus,
+      ...(search && { search }),
       ...(tran_id && { tran_id }),
       ...(purpose && { purpose }),
       ...(contact && { contact }),
@@ -208,13 +217,18 @@ export class DonationController {
       ...(endDate && !Number.isNaN(endDate.getTime()) && { endDate }),
     };
 
-    const result = await donationService.getAllDonations(filters, { page, limit });
-    const totalDonationAmount = await donationService.getTotalDonationAmount(filters);
+    const [result, statusCounts, totalDonationAmount] = await Promise.all([
+      donationService.getAllDonations({ ...filters, status }, { page, limit }),
+      donationService.countByStatus(filters),
+      // Money received: pending and failed donations never count
+      donationService.getTotalDonationAmount({ ...filters, status: DONATION_STATUS.COMPLETED }),
+    ]);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
       data: result.data,
       pagination: result.pagination,
+      statusCounts,
       totalDonationAmount,
     });
   });
